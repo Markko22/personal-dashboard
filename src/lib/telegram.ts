@@ -1149,9 +1149,12 @@ export async function handleTelegramUpdate(
     await sendTelegramMessage(chatId, response);
   } catch (error) {
     console.error("Claude bot error:", error);
+    // Only the allowed user reaches this point, so showing the cause is safe and saves a trip to the logs.
+    const detail =
+      error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     await sendTelegramMessage(
       chatId,
-      "Errore interno. Riprova tra qualche secondo."
+      `Errore interno. Riprova tra qualche secondo.\n\nDettaglio: ${detail.slice(0, 500)}`
     );
   }
 }

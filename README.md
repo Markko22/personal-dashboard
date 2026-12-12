@@ -8,8 +8,7 @@ Stack: Next.js 14, TypeScript, Tailwind, Neon Postgres, Vercel.
 
 - Schema: `db/schema.sql` (da eseguire una volta nel SQL Editor di Neon).
 - Il database è raggiungibile solo lato server tramite `DATABASE_URL` (`src/lib/db.ts`).
-- La pagina pubblica `/aziendali` legge solo la view `projects_aziendali_safe`.
-- Le pagine `/personali` e `/tutti` richiedono il cookie impostato da `/private/[PRIVATE_PAGE_TOKEN]`.
+- Un'unica pagina pubblica `/` mostra tutti i progetti, con filtro Tutti / Aziendali / Personali.
 
 ## Variabili d'ambiente
 
