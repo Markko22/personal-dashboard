@@ -1,12 +1,7 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
+import "@fontsource-variable/space-grotesk";
+import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
-
-const geistSans = localFont({
-  src: "./fonts/GeistVF.woff",
-  variable: "--font-geist-sans",
-  weight: "100 900",
-});
 
 export const metadata: Metadata = {
   title: "Marco Pontello — Progetti",
@@ -22,7 +17,7 @@ export default function RootLayout({
   return (
     <html lang="it" className="dark">
       <body
-        className={`${geistSans.variable} min-h-screen bg-[var(--background)] font-sans text-[var(--foreground)] antialiased`}
+        className="min-h-screen bg-[var(--background)] text-[var(--foreground)] antialiased"
       >
         {children}
       </body>

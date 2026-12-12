@@ -19,7 +19,7 @@ export default async function Home() {
       viewMode="private"
       showHeader={false}
       showCategoryBadge
-      groupByCategory
+      groupByStatus
       enableCategoryFilter
     />
   );

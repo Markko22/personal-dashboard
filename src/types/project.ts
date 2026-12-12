@@ -148,12 +148,47 @@ export const CATEGORY_LABELS: Record<ProjectCategory, string> = {
 
 export const STATUS_LABELS: Record<ProjectStatus, string> = {
   idea: "Idea",
-  building: "Building",
+  building: "In corso",
   beta: "Beta",
   live: "Live",
-  paused: "Paused",
-  archived: "Archived",
+  paused: "In pausa",
+  archived: "Archiviato",
 };
+
+/** Arcade palette: one solid color per status, used for badges, borders and XP bars. */
+export const STATUS_HEX: Record<ProjectStatus, string> = {
+  live: "#c6ff3d",
+  beta: "#c6ff3d",
+  building: "#3ddcff",
+  idea: "#ffb547",
+  paused: "#9aa0c8",
+  archived: "#6b7194",
+};
+
+/** XP level out of 5 shown on each card. */
+export const STATUS_XP: Record<ProjectStatus, number> = {
+  idea: 1,
+  paused: 2,
+  archived: 2,
+  building: 3,
+  beta: 4,
+  live: 5,
+};
+
+export type StatusGroup = {
+  id: "live" | "building" | "idea" | "paused";
+  title: string;
+  statuses: ProjectStatus[];
+  color: string;
+};
+
+/** Showcase sections, in display order. */
+export const STATUS_GROUPS: StatusGroup[] = [
+  { id: "live", title: "Live", statuses: ["live", "beta"], color: "#c6ff3d" },
+  { id: "building", title: "In costruzione", statuses: ["building"], color: "#3ddcff" },
+  { id: "idea", title: "Idee", statuses: ["idea"], color: "#ffb547" },
+  { id: "paused", title: "In pausa", statuses: ["paused", "archived"], color: "#9aa0c8" },
+];
 
 const eurFormatter = new Intl.NumberFormat("it-IT", {
   style: "currency",

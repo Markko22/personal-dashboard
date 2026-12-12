@@ -2,12 +2,21 @@
 
 import { useState } from "react";
 
-export default function Avatar() {
+type Props = {
+  size?: number;
+};
+
+/** Square "player" avatar with a lime frame; falls back to initials. */
+export default function Avatar({ size = 72 }: Props) {
   const [failed, setFailed] = useState(false);
+  const style = { width: size, height: size };
 
   if (failed) {
     return (
-      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--card)] text-sm font-semibold tracking-wide text-[var(--foreground)] ring-1 ring-[var(--border)]">
+      <div
+        style={style}
+        className="flex shrink-0 items-center justify-center border-2 border-[var(--accent)] bg-[var(--background)] text-2xl font-bold text-[var(--accent)]"
+      >
         MP
       </div>
     );
@@ -17,7 +26,8 @@ export default function Avatar() {
     <img
       src="/avatar.jpg"
       alt="Marco Pontello"
-      className="h-14 w-14 shrink-0 rounded-full object-cover ring-1 ring-[var(--border)]"
+      style={style}
+      className="shrink-0 border-2 border-[var(--accent)] object-cover"
       onError={() => setFailed(true)}
     />
   );

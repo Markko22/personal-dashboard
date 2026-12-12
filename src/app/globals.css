@@ -3,27 +3,39 @@
 @tailwind utilities;
 
 :root {
-  /* Surfaces */
-  --background: #0b0d10;
-  --surface: #101318;
-  --card: #14181e;
-  --card-hover: #1a1f27;
+  /* Fonts (self-hosted via @fontsource-variable) */
+  --font-display: "Space Grotesk Variable";
+  --font-mono: "JetBrains Mono Variable";
+  /* Surfaces (Arcade HUD) */
+  --background: #0b0c17;
+  --surface: #0f1120;
+  --card: #12142a;
+  --card-hover: #171a35;
   /* Text */
-  --foreground: #eceef1;
-  --muted-foreground: #9aa3af;
-  --muted: #6b7380;
+  --foreground: #eef0ff;
+  --muted-foreground: #b4b9e0;
+  --muted: #8e94c0;
   /* Lines */
-  --border: #222831;
-  --border-hover: #343c48;
-  --ring: #34d399;
-  /* Single accent (also the "live" color) */
-  --accent: #34d399;
+  --border: #262a4a;
+  --border-hover: #4a4f86;
+  --ring: #c6ff3d;
+  /* Accents */
+  --accent: #c6ff3d;
+  --accent-2: #8b7bff;
 }
 
 body {
   color: var(--foreground);
   background: var(--background);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-display), system-ui, sans-serif;
+}
+
+/* Faint HUD grid behind the main column */
+.hud-grid {
+  background-image:
+    linear-gradient(rgba(139, 123, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(139, 123, 255, 0.06) 1px, transparent 1px);
+  background-size: 40px 40px;
 }
 
 * {

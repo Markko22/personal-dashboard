@@ -24,7 +24,7 @@ type Props = {
   showSidebar?: boolean;
   showHeader?: boolean;
   showCategoryBadge?: boolean;
-  groupByCategory?: boolean;
+  groupByStatus?: boolean;
   enableCategoryFilter?: boolean;
 };
 
@@ -62,7 +62,7 @@ export default function DashboardShell({
   showSidebar = viewMode === "private",
   showHeader = true,
   showCategoryBadge = false,
-  groupByCategory = false,
+  groupByStatus = false,
   enableCategoryFilter = false,
 }: Props) {
   const isMobile = useIsMobile();
@@ -128,7 +128,7 @@ export default function DashboardShell({
   return (
     <div className="flex h-screen flex-row overflow-hidden bg-[var(--background)]">
 
-      <div className="min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-10">
+      <div className="hud-grid min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-10 md:py-8">
         {showSidebar && <Hero projects={allProjects} />}
 
         {showHeader && headerTitle && (
@@ -145,44 +145,48 @@ export default function DashboardShell({
           </header>
         )}
 
-        {enableCategoryFilter && (
-          <div
-            role="radiogroup"
-            aria-label="Filtra per categoria"
-            className="mb-6 inline-flex rounded-full border border-[var(--border)] bg-[var(--card)] p-1"
-          >
-            {(["tutti", ...PROJECT_CATEGORIES] as CategoryFilter[]).map((value) => {
-              const active = categoryFilter === value;
-              const count =
-                value === "tutti"
-                  ? allProjects.length
-                  : allProjects.filter((p) => projectCategory(p) === value).length;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setCategoryFilter(value)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
-                    active
-                      ? "bg-[var(--foreground)] text-[var(--background)]"
-                      : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                  }`}
-                >
-                  {FILTER_LABELS[value]}{" "}
-                  <span className="opacity-60">{count}</span>
-                </button>
-              );
-            })}
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="font-mono text-xs tracking-[0.12em] text-[var(--accent-2)]">
+              {"// SELEZIONA PROGETTO"}
+            </p>
+            <h2 className="mt-1.5 text-3xl font-bold">Il roster</h2>
           </div>
-        )}
+
+          {enableCategoryFilter && (
+            <div role="radiogroup" aria-label="Filtra per categoria" className="flex flex-wrap gap-2">
+              {(["tutti", ...PROJECT_CATEGORIES] as CategoryFilter[]).map((value) => {
+                const active = categoryFilter === value;
+                const count =
+                  value === "tutti"
+                    ? allProjects.length
+                    : allProjects.filter((p) => projectCategory(p) === value).length;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setCategoryFilter(value)}
+                    className={`min-h-[44px] border-2 px-4 font-mono text-[13px] font-bold uppercase transition-colors ${
+                      active
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[#0b0c17]"
+                        : "border-[#343a66] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--accent)]"
+                    }`}
+                  >
+                    {FILTER_LABELS[value]} · {count}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         <ProjectGrid
           projects={projects}
           selectedProjectId={selectedProject?.id ?? null}
           showCategoryBadge={showCategoryBadge}
-          groupByCategory={groupByCategory && categoryFilter === "tutti"}
+          groupByStatus={groupByStatus}
           onSelectProject={handleSelectProject}
         />
       </div>

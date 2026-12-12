@@ -14,7 +14,7 @@ type Props = {
 export default function ProjectDetail({ selectedProject, viewMode }: Props) {
   return (
     <div className="flex h-full min-h-0 flex-col bg-[var(--surface)] p-3">
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--card)] p-5">
+      <div className="min-h-0 flex-1 overflow-y-auto border border-[var(--border)] bg-[var(--card)] p-5">
         <h3 className="border-b border-[var(--border)] pb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--muted)]">
           Dettaglio
         </h3>
