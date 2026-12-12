@@ -1,4 +1,5 @@
-import { createServiceClient } from "@/lib/supabase";
+import { revalidatePath } from "next/cache";
+import { PROJECT_SELECT, query, queryOne } from "@/lib/db";
 import {
   PROJECT_STATUSES,
   ROADMAP_ITEM_PRIORITIES,
@@ -333,15 +334,11 @@ function parseYesNo(raw: string): boolean | null {
 }
 
 async function findProjectByIdPrefix(prefix: string): Promise<Project | null> {
-  const supabase = createServiceClient();
-  const { data, error } = await supabase
-    .from("projects")
-    .select("*")
-    .order("created_at", { ascending: true });
+  const data = await query<Project>(
+    `select ${PROJECT_SELECT} from projects order by created_at asc`
+  );
 
-  if (error) throw error;
-
-  const matches = (data as Project[]).filter((p) =>
+  const matches = data.filter((p) =>
     p.id.toLowerCase().startsWith(prefix.toLowerCase())
   );
 
@@ -359,29 +356,23 @@ async function findProjectByPrefixOrName(prefix: string): Promise<Project | null
   let project = await findProjectByIdPrefix(prefix);
 
   if (!project) {
-    const supabase = createServiceClient();
-    const { data } = await supabase
-      .from("projects")
-      .select("*")
-      .ilike("name", `%${prefix}%`)
-      .limit(1)
-      .maybeSingle();
-    project = data as Project | null;
+    const escaped = prefix.replace(/[\\%_]/g, (c) => `\\${c}`);
+    project = await queryOne<Project>(
+      `select ${PROJECT_SELECT} from projects where name ilike $1 order by order_index asc limit 1`,
+      [`%${escaped}%`]
+    );
   }
 
   return project;
 }
 
 async function getSession(chatId: number): Promise<TelegramSession | null> {
-  const supabase = createServiceClient();
-  const { data, error } = await supabase
-    .from("telegram_sessions")
-    .select("*")
-    .eq("chat_id", chatId)
-    .maybeSingle();
-
-  if (error) throw error;
-  return data as TelegramSession | null;
+  const row = await queryOne<{ chat_id: string; step: string; data: WizardData }>(
+    `select chat_id, step, data from telegram_sessions where chat_id = $1`,
+    [chatId]
+  );
+  if (!row) return null;
+  return { chat_id: Number(row.chat_id), step: row.step, data: row.data };
 }
 
 async function setSession(
@@ -389,20 +380,17 @@ async function setSession(
   step: string,
   data: WizardData
 ): Promise<void> {
-  const supabase = createServiceClient();
-  const { error } = await supabase.from("telegram_sessions").upsert({
-    chat_id: chatId,
-    step,
-    data,
-    updated_at: new Date().toISOString(),
-  });
-
-  if (error) throw error;
+  await query(
+    `insert into telegram_sessions (chat_id, step, data, updated_at)
+     values ($1, $2, $3::jsonb, now())
+     on conflict (chat_id) do update
+       set step = excluded.step, data = excluded.data, updated_at = now()`,
+    [chatId, step, JSON.stringify(data)]
+  );
 }
 
 async function clearSession(chatId: number): Promise<void> {
-  const supabase = createServiceClient();
-  await supabase.from("telegram_sessions").delete().eq("chat_id", chatId);
+  await query(`delete from telegram_sessions where chat_id = $1`, [chatId]);
 }
 
 async function getConversationHistory(
@@ -452,13 +440,26 @@ async function saveProjectRoadmap(
   projectId: string,
   roadmap: RoadmapItem[]
 ): Promise<void> {
-  const supabase = createServiceClient();
-  const { error } = await supabase
-    .from("projects")
-    .update({ roadmap })
-    .eq("id", projectId);
+  await query(`update projects set roadmap = $1::jsonb where id = $2`, [
+    JSON.stringify(roadmap),
+    projectId,
+  ]);
+  revalidateDashboard();
+}
 
-  if (error) throw error;
+/** Pages are force-dynamic already; this also clears any cached render. */
+function revalidateDashboard(): void {
+  try {
+    revalidatePath("/aziendali");
+    revalidatePath("/personali");
+    revalidatePath("/tutti");
+  } catch {
+    // revalidatePath can throw outside a request scope; safe to ignore.
+  }
+}
+
+function dbError(err: unknown): string {
+  return err instanceof Error ? err.message : "errore sconosciuto";
 }
 
 function normalizeProjectStatus(raw: string): ProjectStatus | null {
@@ -475,27 +476,22 @@ async function executeTool(
   toolInput: Record<string, unknown>
 ): Promise<unknown> {
   try {
-    const supabase = createServiceClient();
-
     switch (toolName) {
     case "list_projects": {
-      const { data, error } = await supabase
-        .from("projects")
-        .select("id, name, status, total_revenue, mrr, users_count")
-        .order("order_index", { ascending: true });
+      let data;
+      try {
+        data = await query(
+          `select id::text, name, status, total_revenue::float8 as total_revenue,
+                  mrr::float8 as mrr, users_count
+             from projects order by order_index asc`
+        );
+      } catch (err) {
+        return { error: dbError(err) };
+      }
 
-      if (error) return { error: error.message };
-
-      return (data ?? []).map(
-        (p: {
-          id: string;
-          name: string;
-          status: string;
-          total_revenue: number;
-          mrr: number;
-          users_count: number;
-        }) => ({
-          id: p.id.slice(0, 8),
+      return (data as Array<Record<string, unknown>>).map(
+        (p) => ({
+          id: String(p.id).slice(0, 8),
           name: p.name,
           status: p.status,
           total_revenue: p.total_revenue,
@@ -635,14 +631,18 @@ async function executeTool(
           };
       }
 
-      const { data: updated, error } = await supabase
-        .from("projects")
-        .update(update)
-        .eq("id", project.id)
-        .select("id, name")
-        .single();
-
-      if (error) return { error: `Errore aggiornamento: ${error.message}` };
+      // dbField comes from the fieldMap whitelist above, never from raw input.
+      let updated: { id: string; name: string } | null;
+      try {
+        updated = await queryOne<{ id: string; name: string }>(
+          `update projects set ${dbField} = $1 where id = $2 returning id::text, name`,
+          [update[dbField], project.id]
+        );
+      } catch (err) {
+        return { error: `Errore aggiornamento: ${dbError(err)}` };
+      }
+      if (!updated) return { error: "Errore aggiornamento: progetto non trovato" };
+      revalidateDashboard();
 
       return {
         success: true,
@@ -676,53 +676,22 @@ async function executeTool(
         };
       }
 
-      const { data: maxOrder, error: orderError } = await supabase
-        .from("projects")
-        .select("order_index")
-        .order("order_index", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (orderError) {
-        return {
-          error: `Lettura order_index fallita: ${orderError.message} | code: ${orderError.code} | details: ${orderError.details}`,
-        };
-      }
-
-      const orderIndex = (maxOrder?.order_index ?? 0) + 1;
-
-      const { data: created, error } = await supabase
-        .from("projects")
-        .insert({
-          name,
-          tagline: tagline ?? "",
-          status,
-          url_site: url_site || null,
-          order_index: orderIndex,
-        })
-        .select("id, name")
-        .single();
-
-      if (error) {
-        return {
-          error: `Insert fallito: ${error.message} | code: ${error.code} | details: ${error.details}`,
-        };
+      let created: { id: string; name: string } | null;
+      try {
+        created = await queryOne<{ id: string; name: string }>(
+          `insert into projects (name, tagline, status, url_site, order_index)
+           values ($1, $2, $3, $4,
+                   (select coalesce(max(order_index), 0) + 1 from projects))
+           returning id::text, name`,
+          [name, tagline, status, url_site || null]
+        );
+      } catch (err) {
+        return { error: `Insert fallito: ${dbError(err)}` };
       }
       if (!created) {
         return { error: "Insert completato ma nessun dato restituito" };
       }
-
-      const { data: verify } = await supabase
-        .from("projects")
-        .select("id, name")
-        .eq("id", created.id)
-        .single();
-
-      if (!verify) {
-        return {
-          error: "Insert completato ma progetto non trovato - riprovare",
-        };
-      }
+      revalidateDashboard();
 
       return {
         success: true,
@@ -746,11 +715,12 @@ async function executeTool(
         };
       }
 
-      const { error } = await supabase
-        .from("projects")
-        .delete()
-        .eq("id", project.id);
-      if (error) return { error: `Errore eliminazione: ${error.message}` };
+      try {
+        await query(`delete from projects where id = $1`, [project.id]);
+      } catch (err) {
+        return { error: `Errore eliminazione: ${dbError(err)}` };
+      }
+      revalidateDashboard();
       return { deleted: true, name: project.name };
     }
 
@@ -777,36 +747,31 @@ async function executeTool(
         projectId = project.id;
       }
 
-      const { data: created, error } = await supabase
-        .from("ideas")
-        .insert({
-          title,
-          body,
-          source,
-          project_id: projectId,
-        })
-        .select("id, title, created_at")
-        .single();
-
-      if (error) return { error: `Errore salvataggio idea: ${error.message}` };
-
-      return created;
+      try {
+        return await queryOne(
+          `insert into ideas (title, body, source, project_id)
+           values ($1, $2, $3, $4)
+           returning id::text, title, created_at::text`,
+          [title, body, source, projectId]
+        );
+      } catch (err) {
+        return { error: `Errore salvataggio idea: ${dbError(err)}` };
+      }
     }
 
     case "list_ideas": {
-      let query = supabase
-        .from("ideas")
-        .select("id, title, body, source, status, project_id, created_at")
-        .order("created_at", { ascending: false });
-
-      if (toolInput.status) {
-        query = query.eq("status", String(toolInput.status));
+      try {
+        const status = toolInput.status ? String(toolInput.status) : null;
+        return await query(
+          `select id::text, title, body, source, status, project_id::text, created_at::text
+             from ideas
+            where ($1::text is null or status = $1)
+            order by created_at desc`,
+          [status]
+        );
+      } catch (err) {
+        return { error: dbError(err) };
       }
-
-      const { data, error } = await query;
-      if (error) return { error: error.message };
-
-      return data ?? [];
     }
 
     case "add_timeline_event": {
@@ -835,20 +800,19 @@ async function executeTool(
         return { error: "Il titolo dell'evento non può essere vuoto." };
       }
 
-      const { data: created, error } = await supabase
-        .from("project_timeline")
-        .insert({
-          project_id: project.id,
-          type,
-          event_date: eventDate,
-          title,
-        })
-        .select("id, title, type, event_date")
-        .single();
-
-      if (error) {
-        return { error: `Errore creazione evento: ${error.message}` };
+      let created: { id: string; title: string; type: string; event_date: string } | null;
+      try {
+        created = await queryOne(
+          `insert into project_timeline (project_id, type, event_date, title)
+           values ($1, $2, $3, $4)
+           returning id::text, title, type, event_date::text`,
+          [project.id, type, eventDate, title]
+        );
+      } catch (err) {
+        return { error: `Errore creazione evento: ${dbError(err)}` };
       }
+      if (!created) return { error: "Errore creazione evento" };
+      revalidateDashboard();
 
       return {
         ...created,
@@ -864,17 +828,22 @@ async function executeTool(
         return { error: `Progetto non trovato per id "${idPrefix}".` };
       }
 
-      const { data, error } = await supabase
-        .from("project_timeline")
-        .select("id, event_date, title, type")
-        .eq("project_id", project.id)
-        .order("event_date", { ascending: false });
-
-      if (error) return { error: error.message };
+      let data: Array<{ id: string; event_date: string; title: string; type: string }>;
+      try {
+        data = await query(
+          `select id::text, event_date::text, title, type
+             from project_timeline
+            where project_id = $1
+            order by event_date desc`,
+          [project.id]
+        );
+      } catch (err) {
+        return { error: dbError(err) };
+      }
 
       return {
         project: project.name,
-        events: (data ?? []).map(
+        events: data.map(
           (event: {
             id: string;
             event_date: string;
@@ -1097,13 +1066,11 @@ async function handleUpdateCategory(
     throw new Error(`Progetto non trovato per id "${idPrefix}".`);
   }
 
-  const supabase = createServiceClient();
-  const { error } = await supabase
-    .from("projects")
-    .update({ category })
-    .eq("id", project.id);
-
-  if (error) throw error;
+  await query(`update projects set category = $1 where id = $2`, [
+    category,
+    project.id,
+  ]);
+  revalidateDashboard();
 
   return `${project.name} — categoria: ${category}`;
 }

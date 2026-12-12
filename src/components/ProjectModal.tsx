@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchProjectTimeline } from "@/lib/supabase";
+import { fetchProjectTimeline } from "@/lib/timeline-client";
 import {
   CATEGORY_LABELS,
   ROADMAP_PRIORITY_COLORS,
