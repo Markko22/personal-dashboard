@@ -18,7 +18,7 @@ export default function ProjectLogo({ name, variant = "default" }: Props) {
 
   const containerClass =
     variant === "card"
-      ? "h-[40px] w-[40px] shrink-0 overflow-hidden rounded-lg bg-gray-800 text-[10px]"
+      ? "h-[40px] w-[40px] shrink-0 overflow-hidden rounded-lg bg-[var(--card-hover)] ring-1 ring-[var(--border)] text-[10px]"
       : "h-8 w-8 shrink-0 overflow-hidden rounded-full bg-[var(--background)] text-[10px] ring-1 ring-[var(--border)]";
 
   const initials = projectInitials(name);

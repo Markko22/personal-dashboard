@@ -10,7 +10,7 @@ import {
 import ProjectDetail from "./ProjectDetail";
 import ProjectDetailContent from "./ProjectDetailContent";
 import ProjectGrid from "./ProjectGrid";
-import Sidebar from "./Sidebar";
+import Hero from "./Hero";
 
 type ProjectItem = AziendaleProject | PrivateProject;
 
@@ -127,13 +127,10 @@ export default function DashboardShell({
 
   return (
     <div className="flex h-screen flex-row overflow-hidden bg-[var(--background)]">
-      {showSidebar && (
-        <div className="hidden w-[200px] shrink-0 overflow-y-auto border-r border-[var(--border)] md:block">
-          <Sidebar />
-        </div>
-      )}
 
-      <div className="min-w-0 flex-1 overflow-y-auto p-4 md:p-6">
+      <div className="min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-10">
+        {showSidebar && <Hero projects={allProjects} />}
+
         {showHeader && headerTitle && (
           <header className="mb-6 md:mb-8">
             <h2 className="text-lg font-bold tracking-tight text-[var(--foreground)] sm:text-xl md:text-2xl">
@@ -190,13 +187,8 @@ export default function DashboardShell({
         />
       </div>
 
-      <div className="hidden h-full w-[320px] shrink-0 flex-col overflow-hidden border-l border-[var(--border)] md:flex">
-        <ProjectDetail
-          projects={projects}
-          selectedProject={selectedProject}
-          viewMode={viewMode}
-          onSelectProject={handleSelectProject}
-        />
+      <div className="hidden h-full w-[340px] shrink-0 flex-col overflow-hidden border-l border-[var(--border)] md:flex">
+        <ProjectDetail selectedProject={selectedProject} viewMode={viewMode} />
       </div>
 
       {detailOpen && selectedProject && (
@@ -211,7 +203,7 @@ export default function DashboardShell({
             role="dialog"
             aria-modal="true"
             aria-label={`Dettaglio ${selectedProject.name}`}
-            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col rounded-t-xl border-t border-[var(--border)] bg-[#0d1520] shadow-2xl md:hidden"
+            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col rounded-t-xl border-t border-[var(--border)] bg-[var(--surface)] shadow-2xl md:hidden"
           >
             <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-4 py-3">
               <h3 className="text-[10px] font-medium uppercase tracking-[0.15em] text-[var(--muted)]">

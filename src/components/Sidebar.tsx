@@ -1,7 +1,7 @@
 import { Github, Linkedin, Mail } from "lucide-react";
 import Avatar from "./Avatar";
 
-const SOCIAL_LINKS = [
+export const SOCIAL_LINKS = [
   {
     label: "TikTok",
     href: "https://www.tiktok.com/@markkko2289",
@@ -31,7 +31,7 @@ const SOCIAL_LINKS = [
 
 const INTERESTS = ["SaaS", "Prodotto", "Football", "AI", "B2B"] as const;
 
-function SocialIcon({ type }: { type: (typeof SOCIAL_LINKS)[number]["icon"] }) {
+export function SocialIcon({ type }: { type: (typeof SOCIAL_LINKS)[number]["icon"] }) {
   const className = "h-4 w-4 shrink-0 text-[var(--muted)]";
 
   switch (type) {

@@ -366,3 +366,28 @@ export const STATUS_COLORS: Record<
     border: "border-red-500/30",
   },
 };
+
+/** Showcase order: shipped work first, then work in progress, then the rest. */
+export const STATUS_SORT_ORDER: Record<ProjectStatus, number> = {
+  live: 0,
+  beta: 1,
+  building: 2,
+  idea: 3,
+  paused: 4,
+  archived: 5,
+};
+
+/** "oggi", "ieri", "3 giorni fa", "2 mesi fa"... */
+export function formatRelativeItalian(isoDate: string | null | undefined): string | null {
+  if (!isoDate) return null;
+  const then = new Date(isoDate).getTime();
+  if (Number.isNaN(then)) return null;
+  const days = Math.floor((Date.now() - then) / (1000 * 60 * 60 * 24));
+  if (days <= 0) return "oggi";
+  if (days === 1) return "ieri";
+  if (days < 30) return `${days} giorni fa`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return months === 1 ? "1 mese fa" : `${months} mesi fa`;
+  const years = Math.floor(months / 12);
+  return years === 1 ? "1 anno fa" : `${years} anni fa`;
+}

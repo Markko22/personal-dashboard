@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  CATEGORY_LABELS,
+  STATUS_SORT_ORDER,
   type AziendaleProject,
   type PrivateProject,
   type ProjectCategory,
@@ -19,7 +19,11 @@ type Props = {
 };
 
 function sortByOrder(projects: ProjectItem[]) {
-  return [...projects].sort((a, b) => a.order_index - b.order_index);
+  return [...projects].sort(
+    (a, b) =>
+      STATUS_SORT_ORDER[a.status] - STATUS_SORT_ORDER[b.status] ||
+      a.order_index - b.order_index
+  );
 }
 
 function renderGrid(
@@ -67,7 +71,7 @@ export default function ProjectGrid({
     );
   }
 
-  const categories: ProjectCategory[] = ["aziendale", "personale"];
+  const categories: ProjectCategory[] = ["personale", "aziendale"];
 
   return (
     <div className="space-y-10">
@@ -83,8 +87,9 @@ export default function ProjectGrid({
 
         return (
           <section key={category}>
-            <h3 className="mb-4 text-sm font-semibold uppercase tracking-[0.15em] text-[var(--muted-foreground)]">
-              {CATEGORY_LABELS[category]}
+            <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--muted)]">
+              {category === "aziendale" ? "Aziendali" : "Personali"}{" "}
+              <span className="font-normal">{groupProjects.length}</span>
             </h3>
             {renderGrid(
               groupProjects,

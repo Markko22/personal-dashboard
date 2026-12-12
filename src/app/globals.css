@@ -3,16 +3,21 @@
 @tailwind utilities;
 
 :root {
-  --background: #0f1623;
-  --foreground: #e8edf4;
-  --card: #161f30;
-  --card-hover: #1a2538;
-  --muted: #5a6d85;
-  --muted-foreground: #8b9cb3;
-  --border: #1e2d42;
-  --border-hover: #2a3f5c;
-  --ring: #3d5a80;
-  --accent: #5b9fd4;
+  /* Surfaces */
+  --background: #0b0d10;
+  --surface: #101318;
+  --card: #14181e;
+  --card-hover: #1a1f27;
+  /* Text */
+  --foreground: #eceef1;
+  --muted-foreground: #9aa3af;
+  --muted: #6b7380;
+  /* Lines */
+  --border: #222831;
+  --border-hover: #343c48;
+  --ring: #34d399;
+  /* Single accent (also the "live" color) */
+  --accent: #34d399;
 }
 
 body {

@@ -17,8 +17,7 @@ export default async function Home() {
     <DashboardShell
       initialProjects={projects}
       viewMode="private"
-      headerTitle="PROGETTI"
-      headerSubtitle="Tutto quello che sto costruendo"
+      showHeader={false}
       showCategoryBadge
       groupByCategory
       enableCategoryFilter
