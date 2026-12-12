@@ -1,5 +1,5 @@
 import DashboardShell from "@/components/DashboardShell";
-import { fetchAllProjects } from "@/lib/supabase";
+import { fetchAllProjects } from "@/lib/data";
 import type { PrivateProject } from "@/types/project";
 
 export const dynamic = "force-dynamic";

@@ -1,5 +1,5 @@
 import DashboardShell from "@/components/DashboardShell";
-import { fetchAziendaliProjects } from "@/lib/supabase";
+import { fetchAziendaliProjects } from "@/lib/data";
 import type { AziendaleProject } from "@/types/project";
 
 export const dynamic = "force-dynamic";

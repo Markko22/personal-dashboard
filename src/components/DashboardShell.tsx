@@ -1,9 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { createPublicClient } from "@/lib/supabase";
 import {
-  toAziendaleProject,
   type AziendaleProject,
   type PrivateProject,
 } from "@/types/project";
@@ -25,7 +23,6 @@ type Props = {
   showHeader?: boolean;
   showCategoryBadge?: boolean;
   groupByCategory?: boolean;
-  enableRealtime?: boolean;
 };
 
 function useIsMobile(breakpoint = 768) {
@@ -51,7 +48,6 @@ export default function DashboardShell({
   showHeader = true,
   showCategoryBadge = false,
   groupByCategory = false,
-  enableRealtime = false,
 }: Props) {
   const isMobile = useIsMobile();
   const [projects, setProjects] = useState(initialProjects);
@@ -66,78 +62,6 @@ export default function DashboardShell({
       setDetailOpen(true);
     }
   }, []);
-
-  const handleRealtimeUpdate = useCallback(
-    (payload: {
-      eventType: string;
-      new: Record<string, unknown>;
-      old: { id: string };
-    }) => {
-      if (viewMode !== "aziendale") return;
-
-      const row = toAziendaleProject(payload.new);
-      if (payload.new.category !== "aziendale") {
-        if (payload.eventType === "INSERT") return;
-        if (payload.eventType === "UPDATE") {
-          setProjects((prev) => prev.filter((p) => p.id !== row.id));
-          setSelectedProject((current) =>
-            current?.id === row.id ? null : current
-          );
-        }
-        return;
-      }
-
-      if (payload.eventType === "INSERT") {
-        setProjects((prev) =>
-          [...prev, row].sort((a, b) => a.order_index - b.order_index)
-        );
-      } else if (payload.eventType === "UPDATE") {
-        setProjects((prev) =>
-          prev
-            .map((p) => (p.id === row.id ? row : p))
-            .sort((a, b) => a.order_index - b.order_index)
-        );
-        setSelectedProject((current) =>
-          current?.id === row.id ? row : current
-        );
-      } else if (payload.eventType === "DELETE") {
-        setProjects((prev) => {
-          const next = prev.filter((p) => p.id !== payload.old.id);
-          setSelectedProject((current) => {
-            if (current?.id !== payload.old.id) return current;
-            return next[0] ?? null;
-          });
-          return next;
-        });
-      }
-    },
-    [viewMode]
-  );
-
-  useEffect(() => {
-    if (!enableRealtime) return;
-
-    const supabase = createPublicClient();
-
-    const channel = supabase
-      .channel("projects-changes")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "projects" },
-        (payload) => {
-          handleRealtimeUpdate({
-            eventType: payload.eventType,
-            new: payload.new as Record<string, unknown>,
-            old: payload.old as { id: string },
-          });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [enableRealtime, handleRealtimeUpdate]);
 
   useEffect(() => {
     setProjects(initialProjects);
