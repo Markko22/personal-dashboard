@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  PROJECT_CATEGORIES,
   type AziendaleProject,
+  type ProjectCategory,
   type PrivateProject,
 } from "@/types/project";
 import ProjectDetail from "./ProjectDetail";
@@ -23,7 +25,20 @@ type Props = {
   showHeader?: boolean;
   showCategoryBadge?: boolean;
   groupByCategory?: boolean;
+  enableCategoryFilter?: boolean;
 };
+
+type CategoryFilter = "tutti" | ProjectCategory;
+
+const FILTER_LABELS: Record<CategoryFilter, string> = {
+  tutti: "Tutti",
+  aziendale: "Aziendali",
+  personale: "Personali",
+};
+
+function projectCategory(project: ProjectItem): ProjectCategory {
+  return "category" in project ? project.category : "aziendale";
+}
 
 function useIsMobile(breakpoint = 768) {
   const [isMobile, setIsMobile] = useState(false);
@@ -48,9 +63,18 @@ export default function DashboardShell({
   showHeader = true,
   showCategoryBadge = false,
   groupByCategory = false,
+  enableCategoryFilter = false,
 }: Props) {
   const isMobile = useIsMobile();
-  const [projects, setProjects] = useState(initialProjects);
+  const [allProjects, setAllProjects] = useState(initialProjects);
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("tutti");
+  const projects = useMemo(
+    () =>
+      categoryFilter === "tutti"
+        ? allProjects
+        : allProjects.filter((p) => projectCategory(p) === categoryFilter),
+    [allProjects, categoryFilter]
+  );
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(
     initialProjects[0] ?? null
   );
@@ -64,7 +88,7 @@ export default function DashboardShell({
   }, []);
 
   useEffect(() => {
-    setProjects(initialProjects);
+    setAllProjects(initialProjects);
   }, [initialProjects]);
 
   useEffect(() => {
@@ -124,11 +148,44 @@ export default function DashboardShell({
           </header>
         )}
 
+        {enableCategoryFilter && (
+          <div
+            role="radiogroup"
+            aria-label="Filtra per categoria"
+            className="mb-6 inline-flex rounded-full border border-[var(--border)] bg-[var(--card)] p-1"
+          >
+            {(["tutti", ...PROJECT_CATEGORIES] as CategoryFilter[]).map((value) => {
+              const active = categoryFilter === value;
+              const count =
+                value === "tutti"
+                  ? allProjects.length
+                  : allProjects.filter((p) => projectCategory(p) === value).length;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setCategoryFilter(value)}
+                  className={`rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
+                    active
+                      ? "bg-[var(--foreground)] text-[var(--background)]"
+                      : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                  }`}
+                >
+                  {FILTER_LABELS[value]}{" "}
+                  <span className="opacity-60">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <ProjectGrid
           projects={projects}
           selectedProjectId={selectedProject?.id ?? null}
           showCategoryBadge={showCategoryBadge}
-          groupByCategory={groupByCategory}
+          groupByCategory={groupByCategory && categoryFilter === "tutti"}
           onSelectProject={handleSelectProject}
         />
       </div>
