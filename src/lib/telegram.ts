@@ -471,7 +471,7 @@ function normalizeProjectStatus(raw: string): ProjectStatus | null {
   return null;
 }
 
-async function executeTool(
+export async function executeTool(
   toolName: string,
   toolInput: Record<string, unknown>
 ): Promise<unknown> {
@@ -1145,6 +1145,22 @@ export async function handleTelegramUpdate(
   }
 
   try {
+    if (trimmed.startsWith("/")) {
+      const { handleCommand } = await import("@/lib/telegram-commands");
+      await sendTelegramMessage(chatId, await handleCommand(trimmed));
+      return;
+    }
+
+    // Free-text assistant via the Claude API is opt-in (BOT_AI_ENABLED=true).
+    if (process.env.BOT_AI_ENABLED !== "true") {
+      const { HELP_TEXT } = await import("@/lib/telegram-commands");
+      await sendTelegramMessage(
+        chatId,
+        `Usa i comandi, l'assistente AI è disattivato.\n\n${HELP_TEXT}`
+      );
+      return;
+    }
+
     const response = await runClaudeWithTools(chatId, text);
     await sendTelegramMessage(chatId, response);
   } catch (error) {

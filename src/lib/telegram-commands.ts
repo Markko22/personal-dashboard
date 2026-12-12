@@ -1,0 +1,263 @@
+/**
+ * Deterministic Telegram commands: no AI, no external API besides the database.
+ * Each command maps onto the same executeTool() used by the (optional) AI assistant,
+ * so validation and database logic live in one place.
+ */
+import { executeTool } from "@/lib/telegram";
+import { formatMrrValue, STATUS_LABELS, type ProjectStatus } from "@/types/project";
+
+type ToolResult = Record<string, unknown> | Array<Record<string, unknown>> | null;
+
+/** Telegram messages are sent with parse_mode HTML. */
+function esc(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function errorOf(result: unknown): string | null {
+  if (result && typeof result === "object" && !Array.isArray(result) && "error" in result) {
+    return String((result as { error: unknown }).error);
+  }
+  return null;
+}
+
+async function run(tool: string, input: Record<string, unknown> = {}): Promise<ToolResult> {
+  return (await executeTool(tool, input)) as ToolResult;
+}
+
+/** Splits "a | b | c" into trimmed parts. */
+function pipeParts(text: string): string[] {
+  return text.split("|").map((part) => part.trim());
+}
+
+export const HELP_TEXT = `<b>Comandi</b>
+
+<b>Progetti</b>
+/list - tutti i progetti con id
+/get ID - dettaglio progetto
+/add Nome | Tagline | status - nuovo progetto
+/update ID campo valore - aggiorna un campo
+/delete ID - elimina (chiede conferma)
+
+Campi: status, revenue, mrr, mrr_goal, mrr_prev, users, milestone, notes, category, launch_date, idea_date, build_start_date, url_site, url_repo, url_substack
+Status: idea, building, beta, live, paused, archived
+Date: YYYY-MM-DD
+
+<b>Timeline</b>
+/timeline ID - eventi del progetto
+/event ID tipo YYYY-MM-DD Titolo - aggiunge evento
+Tipi: milestone, launch, revenue, users, pivot, other
+
+<b>Roadmap</b>
+/roadmap ID - item della roadmap
+/todo ID priorità Titolo - aggiunge item (low, medium, high)
+/done ID ITEM_ID - segna completato
+/doing ID ITEM_ID - segna in corso
+
+<b>Idee</b>
+/idea Titolo | Dettaglio - salva un'idea
+/ideas - elenco idee
+
+Al posto di ID puoi usare le prime lettere dell'id oppure parte del nome.`;
+
+const STATUS_ICON: Record<string, string> = {
+  live: "🟢",
+  beta: "🟡",
+  building: "🟠",
+  idea: "⚪",
+  paused: "🔵",
+  archived: "⚫",
+};
+
+async function cmdList(): Promise<string> {
+  const result = await run("list_projects");
+  const err = errorOf(result);
+  if (err) return `Errore: ${esc(err)}`;
+  const rows = (result as Array<Record<string, unknown>>) ?? [];
+  if (rows.length === 0) return "Nessun progetto.";
+  const lines = rows.map(
+    (p) =>
+      `${STATUS_ICON[String(p.status)] ?? "•"} <b>${esc(p.name)}</b> <code>${esc(p.id)}</code> ${esc(p.status)}` +
+      (Number(p.mrr) > 0 ? ` · MRR ${esc(formatMrrValue(Number(p.mrr)))}` : "")
+  );
+  return `<b>${rows.length} progetti</b>\n\n${lines.join("\n")}`;
+}
+
+async function cmdGet(id: string): Promise<string> {
+  if (!id) return "Uso: /get ID";
+  const result = await run("get_project", { id_prefix: id });
+  const err = errorOf(result);
+  if (err) return esc(err);
+  const p = result as Record<string, unknown>;
+  const status = STATUS_LABELS[p.status as ProjectStatus] ?? p.status;
+  const lines = [
+    `<b>${esc(p.name)}</b> <code>${esc(String(p.id).slice(0, 8))}</code>`,
+    esc(p.tagline),
+    "",
+    `Status: ${esc(status)} · Categoria: ${esc(p.category)}`,
+    `MRR: ${esc(formatMrrValue(Number(p.mrr) || 0))} · Revenue: ${esc(formatMrrValue(Number(p.total_revenue) || 0))} · Utenti: ${esc(p.users_count)}`,
+  ];
+  if (p.next_milestone) lines.push(`Milestone: ${esc(p.next_milestone)}`);
+  if (p.launch_date) lines.push(`Lancio: ${esc(p.launch_date)}`);
+  if (p.url_site) lines.push(`Sito: ${esc(p.url_site)}`);
+  if (p.private_notes) lines.push(`Note: ${esc(p.private_notes)}`);
+  return lines.join("\n");
+}
+
+async function cmdAdd(args: string): Promise<string> {
+  const [name, tagline, status = "idea"] = pipeParts(args);
+  if (!name || !tagline) return "Uso: /add Nome | Tagline | status";
+  const result = await run("create_project", { name, tagline, status });
+  const err = errorOf(result);
+  if (err) return esc(err);
+  const r = result as Record<string, unknown>;
+  return `✓ Creato <b>${esc(r.name)}</b> <code>${esc(r.id)}</code>`;
+}
+
+async function cmdUpdate(args: string): Promise<string> {
+  const match = args.match(/^(\S+)\s+(\S+)\s+([\s\S]+)$/);
+  if (!match) return "Uso: /update ID campo valore";
+  const [, id, field, value] = match;
+  const result = await run("update_project", { id_prefix: id, field, value: value.trim() });
+  const err = errorOf(result);
+  if (err) return esc(err);
+  const r = result as Record<string, unknown>;
+  return `✓ ${esc(r.project)}: ${esc(r.field)} aggiornato`;
+}
+
+async function cmdDelete(args: string): Promise<string> {
+  const [id, confirm] = args.split(/\s+/);
+  if (!id) return "Uso: /delete ID";
+  const confirmed = confirm?.toLowerCase() === "conferma";
+  const result = await run("delete_project", { id_prefix: id, confirmed });
+  const err = errorOf(result);
+  if (err) return esc(err);
+  const r = result as Record<string, unknown>;
+  if (r.awaiting_confirmation) {
+    return `Vuoi eliminare <b>${esc(r.project_name)}</b>? Scrivi:\n<code>/delete ${esc(id)} conferma</code>`;
+  }
+  return `✓ Eliminato ${esc(r.name)}`;
+}
+
+async function cmdTimeline(id: string): Promise<string> {
+  if (!id) return "Uso: /timeline ID";
+  const result = await run("list_timeline", { id_prefix: id });
+  const err = errorOf(result);
+  if (err) return esc(err);
+  const r = result as { project: string; events: Array<Record<string, unknown>> };
+  if (r.events.length === 0) return `${esc(r.project)}: nessun evento.`;
+  return `<b>${esc(r.project)}</b>\n\n${r.events
+    .map((e) => `${esc(e.event_date)} · ${esc(e.type)} · ${esc(e.title)}`)
+    .join("\n")}`;
+}
+
+async function cmdEvent(args: string): Promise<string> {
+  const match = args.match(/^(\S+)\s+(\S+)\s+(\d{4}-\d{2}-\d{2})\s+([\s\S]+)$/);
+  if (!match) return "Uso: /event ID tipo YYYY-MM-DD Titolo";
+  const [, id, type, date, title] = match;
+  const result = await run("add_timeline_event", { id_prefix: id, type, date, title: title.trim() });
+  const err = errorOf(result);
+  if (err) return esc(err);
+  const r = result as Record<string, unknown>;
+  return `✓ Evento aggiunto a ${esc(r.project)}`;
+}
+
+async function cmdRoadmap(id: string): Promise<string> {
+  if (!id) return "Uso: /roadmap ID";
+  const result = await run("list_roadmap", { id_prefix: id });
+  const err = errorOf(result);
+  if (err) return esc(err);
+  const r = result as { project: string; items: Array<Record<string, unknown>> };
+  if (r.items.length === 0) return `${esc(r.project)}: roadmap vuota.`;
+  const icon: Record<string, string> = { todo: "○", in_progress: "◐", done: "●" };
+  return `<b>${esc(r.project)}</b>\n\n${r.items
+    .map((i) => `${icon[String(i.status)] ?? "•"} <code>${esc(i.id)}</code> ${esc(i.title)} (${esc(i.priority)})`)
+    .join("\n")}`;
+}
+
+async function cmdTodo(args: string): Promise<string> {
+  const match = args.match(/^(\S+)\s+(low|medium|high)\s+([\s\S]+)$/i);
+  if (!match) return "Uso: /todo ID priorità Titolo (priorità: low, medium, high)";
+  const [, id, priority, title] = match;
+  const result = await run("add_roadmap_item", { id_prefix: id, priority: priority.toLowerCase(), title: title.trim() });
+  const err = errorOf(result);
+  if (err) return esc(err);
+  const r = result as { project: string; item: Record<string, unknown> };
+  return `✓ Aggiunto a ${esc(r.project)}: <code>${esc(r.item.id)}</code> ${esc(r.item.title)}`;
+}
+
+async function cmdRoadmapStatus(args: string, status: "done" | "in_progress"): Promise<string> {
+  const [id, itemId] = args.split(/\s+/);
+  if (!id || !itemId) return `Uso: /${status === "done" ? "done" : "doing"} ID ITEM_ID`;
+  const result = await run("update_roadmap_item", { id_prefix: id, item_id_prefix: itemId, status });
+  const err = errorOf(result);
+  if (err) return esc(err);
+  const r = result as { project: string; item: Record<string, unknown> };
+  return `✓ ${esc(r.project)}: ${esc(r.item.title)} → ${status === "done" ? "completato" : "in corso"}`;
+}
+
+async function cmdIdea(args: string): Promise<string> {
+  const [title, ...rest] = pipeParts(args);
+  if (!title) return "Uso: /idea Titolo | Dettaglio";
+  const body = rest.join(" | ") || title;
+  const result = await run("save_idea", { title, body, source: "telegram" });
+  const err = errorOf(result);
+  if (err) return esc(err);
+  return `✓ Idea salvata: ${esc(title)}`;
+}
+
+async function cmdIdeas(): Promise<string> {
+  const result = await run("list_ideas");
+  const err = errorOf(result);
+  if (err) return esc(err);
+  const rows = (result as Array<Record<string, unknown>>) ?? [];
+  if (rows.length === 0) return "Nessuna idea salvata.";
+  return `<b>${rows.length} idee</b>\n\n${rows
+    .slice(0, 30)
+    .map((i) => `• ${esc(i.title)} <i>(${esc(String(i.created_at).slice(0, 10))})</i>`)
+    .join("\n")}`;
+}
+
+/** Returns the reply text for a slash command. */
+export async function handleCommand(text: string): Promise<string> {
+  const match = text.trim().match(/^\/(\w+)(?:@\w+)?(?:\s+([\s\S]*))?$/);
+  if (!match) return HELP_TEXT;
+  const command = match[1].toLowerCase();
+  const args = (match[2] ?? "").trim();
+
+  switch (command) {
+    case "start":
+    case "help":
+      return HELP_TEXT;
+    case "list":
+      return cmdList();
+    case "get":
+      return cmdGet(args);
+    case "add":
+      return cmdAdd(args);
+    case "update":
+      return cmdUpdate(args);
+    case "delete":
+      return cmdDelete(args);
+    case "timeline":
+      return cmdTimeline(args);
+    case "event":
+      return cmdEvent(args);
+    case "roadmap":
+      return cmdRoadmap(args);
+    case "todo":
+      return cmdTodo(args);
+    case "done":
+      return cmdRoadmapStatus(args, "done");
+    case "doing":
+      return cmdRoadmapStatus(args, "in_progress");
+    case "idea":
+      return cmdIdea(args);
+    case "ideas":
+      return cmdIdeas();
+    default:
+      return `Comando sconosciuto: /${esc(command)}\n\n${HELP_TEXT}`;
+  }
+}
