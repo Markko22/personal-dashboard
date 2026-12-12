@@ -2,36 +2,28 @@
 
 import {
   CATEGORY_LABELS,
+  STATUS_HEX,
+  STATUS_XP,
+  formatRelativeItalian,
+  projectInitials,
   type AziendaleProject,
   type PrivateProject,
   type ProjectCategory,
-  type ProjectStatus,
 } from "@/types/project";
-import ProjectLogo from "./ProjectLogo";
 import StatusBadge from "./StatusBadge";
-
-function getCardBackground(status: ProjectStatus): string {
-  switch (status) {
-    case "live":
-      return "bg-emerald-400/20 border-emerald-400/50";
-    case "building":
-      return "bg-yellow-500/10 border-yellow-500/30";
-    case "beta":
-      return "bg-orange-500/10 border-orange-500/30";
-    case "paused":
-      return "bg-blue-500/10 border-blue-500/30";
-    case "archived":
-      return "bg-zinc-800/50 border-zinc-700 opacity-60";
-    case "idea":
-    default:
-      return "bg-zinc-900 border-zinc-800";
-  }
-}
 
 type ProjectItem = AziendaleProject | PrivateProject;
 
 function getCategory(project: ProjectItem): ProjectCategory | null {
   return "category" in project ? project.category : null;
+}
+
+function getUpdatedAt(project: ProjectItem): string | null {
+  return "updated_at" in project ? project.updated_at : null;
+}
+
+function getUsers(project: ProjectItem): number {
+  return "users_count" in project ? Number(project.users_count) || 0 : 0;
 }
 
 type Props = {
@@ -48,42 +40,52 @@ export default function ProjectCard({
   onClick,
 }: Props) {
   const category = getCategory(project);
+  const updated = formatRelativeItalian(getUpdatedAt(project));
+  const users = getUsers(project);
+  const color = STATUS_HEX[project.status];
+  const xp = STATUS_XP[project.status];
+  const dimmed = project.status === "archived" || project.status === "paused";
 
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`group flex h-[200px] w-full flex-col rounded-lg border p-4 text-left transition-colors duration-300 hover:border-[var(--border-hover)] hover:bg-[var(--card-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${getCardBackground(project.status)} ${
-        selected
-          ? "border-[var(--accent)] ring-2 ring-[var(--accent)]"
-          : ""
-      }`}
+      aria-pressed={selected}
+      className={`group flex min-h-[196px] w-full flex-col gap-3.5 border bg-[var(--card)] p-5 text-left transition duration-150 hover:-translate-y-[3px] hover:border-[var(--border-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+        selected ? "border-[var(--accent)] shadow-[4px_4px_0_#c6ff3d]" : "border-[var(--border)]"
+      } ${dimmed ? "opacity-75 hover:opacity-100" : ""}`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-medium uppercase tracking-[0.15em] text-[var(--muted)]">
-            Progetto
-          </span>
-          {showCategoryBadge && category && (
-            <span className="rounded-full border border-zinc-500/30 bg-zinc-500/15 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide text-zinc-400">
-              {CATEGORY_LABELS[category]}
-            </span>
-          )}
+      <div className="flex w-full items-center justify-between gap-3">
+        <div
+          className="flex h-11 w-11 shrink-0 items-center justify-center border-2 bg-[var(--background)] text-base font-bold"
+          style={{ borderColor: color, color }}
+          aria-hidden
+        >
+          {projectInitials(project.name)}
         </div>
-        <div className="flex flex-col items-end gap-1.5">
-          <ProjectLogo name={project.name} variant="card" />
-        </div>
+        <StatusBadge status={project.status} />
       </div>
 
-      <div className="mt-auto pt-3">
-        <h2 className="truncate text-base font-bold leading-tight text-[var(--foreground)] group-hover:text-white sm:text-lg">
-          {project.name}
-        </h2>
-        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[var(--muted-foreground)]">
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate text-xl font-bold leading-tight">{project.name}</h2>
+        <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-[var(--muted-foreground)]">
           {project.tagline}
         </p>
-        <div className="mt-3 flex justify-end">
-          <StatusBadge status={project.status} />
+      </div>
+
+      <div className="w-full">
+        <div className="grid grid-cols-5 gap-1" aria-label={`Livello ${xp} su 5`}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <span
+              key={i}
+              className="h-1.5"
+              style={{ backgroundColor: i < xp ? color : "var(--border)" }}
+            />
+          ))}
+        </div>
+        <div className="mt-2 flex justify-between gap-2 font-mono text-[11px] uppercase text-[var(--muted-foreground)]">
+          <span>{showCategoryBadge && category ? CATEGORY_LABELS[category] : ""}</span>
+          <span>{users > 0 ? `${users} utenti` : updated ? `agg. ${updated}` : ""}</span>
         </div>
       </div>
     </button>

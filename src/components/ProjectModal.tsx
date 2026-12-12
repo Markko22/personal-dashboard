@@ -262,7 +262,7 @@ export default function ProjectModal({
     >
       <button
         type="button"
-        className="absolute inset-0 bg-[#0a0f18]/80 backdrop-blur-sm"
+        className="absolute inset-0 bg-[var(--background)]/80 backdrop-blur-sm"
         onClick={onClose}
         aria-label="Chiudi"
       />

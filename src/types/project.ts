@@ -148,12 +148,47 @@ export const CATEGORY_LABELS: Record<ProjectCategory, string> = {
 
 export const STATUS_LABELS: Record<ProjectStatus, string> = {
   idea: "Idea",
-  building: "Building",
+  building: "In corso",
   beta: "Beta",
   live: "Live",
-  paused: "Paused",
-  archived: "Archived",
+  paused: "In pausa",
+  archived: "Archiviato",
 };
+
+/** Arcade palette: one solid color per status, used for badges, borders and XP bars. */
+export const STATUS_HEX: Record<ProjectStatus, string> = {
+  live: "#c6ff3d",
+  beta: "#c6ff3d",
+  building: "#3ddcff",
+  idea: "#ffb547",
+  paused: "#9aa0c8",
+  archived: "#6b7194",
+};
+
+/** XP level out of 5 shown on each card. */
+export const STATUS_XP: Record<ProjectStatus, number> = {
+  idea: 1,
+  paused: 2,
+  archived: 2,
+  building: 3,
+  beta: 4,
+  live: 5,
+};
+
+export type StatusGroup = {
+  id: "live" | "building" | "idea" | "paused";
+  title: string;
+  statuses: ProjectStatus[];
+  color: string;
+};
+
+/** Showcase sections, in display order. */
+export const STATUS_GROUPS: StatusGroup[] = [
+  { id: "live", title: "Live", statuses: ["live", "beta"], color: "#c6ff3d" },
+  { id: "building", title: "In costruzione", statuses: ["building"], color: "#3ddcff" },
+  { id: "idea", title: "Idee", statuses: ["idea"], color: "#ffb547" },
+  { id: "paused", title: "In pausa", statuses: ["paused", "archived"], color: "#9aa0c8" },
+];
 
 const eurFormatter = new Intl.NumberFormat("it-IT", {
   style: "currency",
@@ -366,3 +401,28 @@ export const STATUS_COLORS: Record<
     border: "border-red-500/30",
   },
 };
+
+/** Showcase order: shipped work first, then work in progress, then the rest. */
+export const STATUS_SORT_ORDER: Record<ProjectStatus, number> = {
+  live: 0,
+  beta: 1,
+  building: 2,
+  idea: 3,
+  paused: 4,
+  archived: 5,
+};
+
+/** "oggi", "ieri", "3 giorni fa", "2 mesi fa"... */
+export function formatRelativeItalian(isoDate: string | null | undefined): string | null {
+  if (!isoDate) return null;
+  const then = new Date(isoDate).getTime();
+  if (Number.isNaN(then)) return null;
+  const days = Math.floor((Date.now() - then) / (1000 * 60 * 60 * 24));
+  if (days <= 0) return "oggi";
+  if (days === 1) return "ieri";
+  if (days < 30) return `${days} giorni fa`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return months === 1 ? "1 mese fa" : `${months} mesi fa`;
+  const years = Math.floor(months / 12);
+  return years === 1 ? "1 anno fa" : `${years} anni fa`;
+}

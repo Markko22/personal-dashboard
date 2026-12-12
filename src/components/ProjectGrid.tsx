@@ -1,10 +1,10 @@
 "use client";
 
 import {
-  CATEGORY_LABELS,
+  STATUS_GROUPS,
+  STATUS_SORT_ORDER,
   type AziendaleProject,
   type PrivateProject,
-  type ProjectCategory,
 } from "@/types/project";
 import ProjectCard from "./ProjectCard";
 
@@ -15,21 +15,30 @@ type Props = {
   selectedProjectId: string | null;
   onSelectProject: (project: ProjectItem) => void;
   showCategoryBadge?: boolean;
-  groupByCategory?: boolean;
+  groupByStatus?: boolean;
 };
 
 function sortByOrder(projects: ProjectItem[]) {
-  return [...projects].sort((a, b) => a.order_index - b.order_index);
+  return [...projects].sort(
+    (a, b) =>
+      STATUS_SORT_ORDER[a.status] - STATUS_SORT_ORDER[b.status] ||
+      a.order_index - b.order_index
+  );
 }
 
-function renderGrid(
-  items: ProjectItem[],
-  selectedProjectId: string | null,
-  showCategoryBadge: boolean,
-  onSelectProject: (project: ProjectItem) => void
-) {
+function Grid({
+  items,
+  selectedProjectId,
+  showCategoryBadge,
+  onSelectProject,
+}: {
+  items: ProjectItem[];
+  selectedProjectId: string | null;
+  showCategoryBadge: boolean;
+  onSelectProject: (project: ProjectItem) => void;
+}) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(260px,1fr))]">
       {items.map((project) => (
         <ProjectCard
           key={project.id}
@@ -48,50 +57,55 @@ export default function ProjectGrid({
   selectedProjectId,
   onSelectProject,
   showCategoryBadge = false,
-  groupByCategory = false,
+  groupByStatus = false,
 }: Props) {
   if (projects.length === 0) {
     return (
-      <p className="py-16 text-center text-[var(--muted)]">
+      <p className="py-16 text-center font-mono text-sm text-[var(--muted)]">
         Nessun progetto ancora.
       </p>
     );
   }
 
-  if (!groupByCategory) {
-    return renderGrid(
-      sortByOrder(projects),
-      selectedProjectId,
-      showCategoryBadge,
-      onSelectProject
+  if (!groupByStatus) {
+    return (
+      <Grid
+        items={sortByOrder(projects)}
+        selectedProjectId={selectedProjectId}
+        showCategoryBadge={showCategoryBadge}
+        onSelectProject={onSelectProject}
+      />
     );
   }
 
-  const categories: ProjectCategory[] = ["aziendale", "personale"];
-
   return (
     <div className="space-y-10">
-      {categories.map((category) => {
-        const groupProjects = sortByOrder(
-          projects.filter(
-            (project): project is PrivateProject =>
-              "category" in project && project.category === category
-          )
+      {STATUS_GROUPS.map((group) => {
+        const items = sortByOrder(
+          projects.filter((p) => group.statuses.includes(p.status))
         );
-
-        if (groupProjects.length === 0) return null;
+        if (items.length === 0) return null;
 
         return (
-          <section key={category}>
-            <h3 className="mb-4 text-sm font-semibold uppercase tracking-[0.15em] text-[var(--muted-foreground)]">
-              {CATEGORY_LABELS[category]}
+          <section key={group.id} aria-labelledby={`group-${group.id}`}>
+            <h3
+              id={`group-${group.id}`}
+              className="mb-4 flex items-center gap-2.5 font-mono text-xs font-bold uppercase tracking-[0.14em]"
+            >
+              <span
+                className="h-2 w-2"
+                style={{ backgroundColor: group.color, boxShadow: `0 0 10px ${group.color}` }}
+                aria-hidden
+              />
+              {group.title}
+              <span className="font-normal text-[var(--muted-foreground)]">{items.length}</span>
             </h3>
-            {renderGrid(
-              groupProjects,
-              selectedProjectId,
-              showCategoryBadge,
-              onSelectProject
-            )}
+            <Grid
+              items={items}
+              selectedProjectId={selectedProjectId}
+              showCategoryBadge={showCategoryBadge}
+              onSelectProject={onSelectProject}
+            />
           </section>
         );
       })}
