@@ -83,7 +83,7 @@ const TOOLS = [
   {
     name: "update_project",
     description:
-      "Aggiorna un campo di un progetto. field può essere: status, revenue, mrr, mrr_goal, mrr_prev, launch_date, idea_date, build_start_date, users_count, next_milestone, private_notes, category, url_site, url_repo, url_substack",
+      "Aggiorna un campo di un progetto. field può essere: status, revenue, mrr, mrr_goal, mrr_prev, launch_date, idea_date, build_start_date, users_count, next_milestone, private_notes, public_notes, public, top, category, url_site, url_repo, url_substack",
     input_schema: {
       type: "object",
       properties: {
@@ -105,10 +105,10 @@ const TOOLS = [
       type: "object",
       properties: {
         name: { type: "string" },
-        tagline: { type: "string", description: "Max 80 caratteri" },
+        tagline: { type: "string", description: "Max 300 caratteri" },
         status: {
           type: "string",
-          description: "idea | building | beta | live | paused | dead",
+          description: "idea | prototype | building | beta | live | paused | unclear | dead",
         },
         url_site: { type: "string", description: "Opzionale" },
       },
@@ -236,7 +236,34 @@ const TOOLS = [
   },
 ];
 
+/** Telegram rejects messages over 4096 characters: split on line breaks, where no HTML tag is open. */
+export function splitMessage(text: string, limit = 3900): string[] {
+  const parts: string[] = [];
+  let current = "";
+  for (const line of text.split("\n")) {
+    if (current && current.length + line.length + 1 > limit) {
+      parts.push(current);
+      current = line;
+    } else {
+      current = current ? `${current}\n${line}` : line;
+    }
+  }
+  parts.push(current);
+  return parts;
+}
+
 export async function sendTelegramMessage(
+  chatId: number,
+  text: string,
+  replyMarkup?: { inline_keyboard: { text: string; callback_data: string }[][] }
+): Promise<void> {
+  const parts = splitMessage(text);
+  for (let i = 0; i < parts.length; i++) {
+    await sendTelegramPart(chatId, parts[i], i === parts.length - 1 ? replyMarkup : undefined);
+  }
+}
+
+async function sendTelegramPart(
   chatId: number,
   text: string,
   replyMarkup?: { inline_keyboard: { text: string; callback_data: string }[][] }
@@ -325,7 +352,6 @@ function parseLaunchDate(raw: string): string | null {
   return value;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function parseYesNo(raw: string): boolean | null {
   const value = raw.trim().toLowerCase();
   if (["sì", "si", "s", "yes", "y", "true", "1"].includes(value)) return true;
@@ -337,6 +363,9 @@ async function findProjectByIdPrefix(prefix: string): Promise<Project | null> {
   const data = await query<Project>(
     `select ${PROJECT_SELECT} from projects order by created_at asc`
   );
+
+  const byCode = data.find((p) => p.code?.toLowerCase() === prefix.toLowerCase());
+  if (byCode) return byCode;
 
   const matches = data.filter((p) =>
     p.id.toLowerCase().startsWith(prefix.toLowerCase())
@@ -450,9 +479,7 @@ async function saveProjectRoadmap(
 /** Pages are force-dynamic already; this also clears any cached render. */
 function revalidateDashboard(): void {
   try {
-    revalidatePath("/aziendali");
-    revalidatePath("/personali");
-    revalidatePath("/tutti");
+    revalidatePath("/", "layout");
   } catch {
     // revalidatePath can throw outside a request scope; safe to ignore.
   }
@@ -481,7 +508,7 @@ export async function executeTool(
       let data;
       try {
         data = await query(
-          `select id::text, name, status, total_revenue::float8 as total_revenue,
+          `select id::text, code, is_top, is_public, name, status, total_revenue::float8 as total_revenue,
                   mrr::float8 as mrr, users_count
              from projects order by order_index asc`
         );
@@ -491,9 +518,11 @@ export async function executeTool(
 
       return (data as Array<Record<string, unknown>>).map(
         (p) => ({
-          id: String(p.id).slice(0, 8),
+          id: p.code ?? String(p.id).slice(0, 8),
           name: p.name,
           status: p.status,
+          is_top: p.is_top,
+          is_public: p.is_public,
           total_revenue: p.total_revenue,
           mrr: p.mrr,
           users_count: p.users_count,
@@ -537,6 +566,11 @@ export async function executeTool(
         milestone: "next_milestone",
         private_notes: "private_notes",
         notes: "private_notes",
+        public_notes: "public_notes",
+        public: "is_public",
+        is_public: "is_public",
+        top: "is_top",
+        is_top: "is_top",
         category: "category",
         url_site: "url_site",
         url_repo: "url_repo",
@@ -547,7 +581,7 @@ export async function executeTool(
       if (!dbField) {
         return {
           error:
-            "Campo non riconosciuto. Usa: status, revenue, mrr, mrr_goal, mrr_prev, launch_date, idea_date, build_start_date, users_count, next_milestone, private_notes, category, url_site, url_repo, url_substack.",
+            "Campo non riconosciuto. Usa: status, revenue, mrr, mrr_goal, mrr_prev, launch_date, idea_date, build_start_date, users_count, next_milestone, private_notes, public_notes, public, top, category, url_site, url_repo, url_substack.",
         };
       }
       let update: Record<string, unknown> = {};
@@ -604,8 +638,16 @@ export async function executeTool(
           update = { next_milestone: text };
           break;
         }
-        case "private_notes": {
-          update = { private_notes: value.trim() || null };
+        case "private_notes":
+        case "public_notes": {
+          update = { [dbField]: value.trim() || null };
+          break;
+        }
+        case "is_public":
+        case "is_top": {
+          const parsed = parseYesNo(value);
+          if (parsed === null) return { error: "Valore non valido. Usa: si oppure no." };
+          update = { [dbField]: parsed };
           break;
         }
         case "category": {
@@ -627,7 +669,7 @@ export async function executeTool(
         default:
           return {
             error:
-              "Campo non riconosciuto. Usa: status, revenue, mrr, mrr_goal, mrr_prev, launch_date, idea_date, build_start_date, users_count, next_milestone, private_notes, category, url_site, url_repo, url_substack.",
+              "Campo non riconosciuto. Usa: status, revenue, mrr, mrr_goal, mrr_prev, launch_date, idea_date, build_start_date, users_count, next_milestone, private_notes, public_notes, public, top, category, url_site, url_repo, url_substack.",
           };
       }
 
@@ -665,9 +707,9 @@ export async function executeTool(
       if (!tagline?.trim()) {
         return { error: "tagline obbligatoria per creare un progetto" };
       }
-      if (tagline.length > 80) {
+      if (tagline.length > 300) {
         return {
-          error: `Tagline troppo lunga (${tagline.length}/80). Accorciala.`,
+          error: `Tagline troppo lunga (${tagline.length}/300). Accorciala.`,
         };
       }
       if (!status) {

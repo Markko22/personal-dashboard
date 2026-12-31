@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/space-grotesk";
 import "@fontsource-variable/jetbrains-mono";
+import TopBar from "@/components/TopBar";
+import { isAdmin } from "@/lib/auth";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Marco Pontello — Progetti",
+  title: "Marco Pontello, progetti",
   description:
-    "Dashboard personale dei miei prodotti digitali. Non-tech founder, zero CS background.",
+    "Costruisco prodotti digitali partendo da problemi reali. Tutti i miei progetti e le mie idee.",
 };
 
 export default function RootLayout({
@@ -19,7 +21,8 @@ export default function RootLayout({
       <body
         className="min-h-screen bg-[var(--background)] text-[var(--foreground)] antialiased"
       >
-        {children}
+        <TopBar isAdmin={isAdmin()} />
+        <main className="mx-auto max-w-[1440px] px-4 pb-20 pt-6 md:px-10 md:pt-9">{children}</main>
       </body>
     </html>
   );

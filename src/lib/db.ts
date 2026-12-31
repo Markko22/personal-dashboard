@@ -41,11 +41,12 @@ export async function queryOne<T = Record<string, unknown>>(
  * receiving "YYYY-MM-DD" / ISO strings exactly as it did with Supabase.
  */
 export const PROJECT_SELECT = `
-  id::text, name, tagline, status, next_milestone,
+  id::text, code, container_code, name, tagline, status, next_milestone,
   mrr, mrr_goal, mrr_prev, total_revenue,
   launch_date::text, idea_date::text, build_start_date::text,
   users_count, stack, url_site, url_repo, url_substack,
   category, roadmap, order_index,
+  is_top, is_public, how_it_works, aliases, public_notes, suggested_test, ai_scores, infra,
   to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"+00:00"') as created_at,
   to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"+00:00"') as updated_at,
   private_notes
