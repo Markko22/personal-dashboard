@@ -60,6 +60,19 @@ export async function fetchProjectTimeline(
   );
 }
 
+/** Priorities first, then registry order: the order used to review projects. */
+export function reviewOrder(projects: Project[]): Project[] {
+  return [...projects].sort((a, b) => Number(b.is_top) - Number(a.is_top));
+}
+
+/** The next project still to review after the given one, wrapping around. */
+export function nextToReview(projects: Project[], currentId: string): Project | null {
+  const ordered = reviewOrder(projects);
+  const start = ordered.findIndex((p) => p.id === currentId);
+  const rest = [...ordered.slice(start + 1), ...ordered.slice(0, Math.max(start, 0))];
+  return rest.find((p) => !p.reviewed_at) ?? null;
+}
+
 /** Container names from the top level down, e.g. ["Bending Spoons…", "Gare e committenza"]. */
 export function containerPath(code: string | null, containers: Container[]): Container[] {
   const path: Container[] = [];

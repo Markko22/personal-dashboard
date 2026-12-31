@@ -9,9 +9,12 @@ export default function TopBar({ isAdmin }: { isAdmin: boolean }) {
   const pathname = usePathname();
   const links = [
     { href: "/", label: "Home", active: pathname === "/" },
-    { href: "/progetti", label: "Tutti i progetti", active: pathname.startsWith("/progetti") },
+    { href: "/progetti", label: "Tutti i progetti", active: pathname.startsWith("/progetti") && !pathname.endsWith("/modifica") },
     ...(isAdmin
-      ? [{ href: "/archivio", label: "Archivio", active: pathname === "/archivio" }]
+      ? [
+          { href: "/revisione", label: "Revisione", active: pathname === "/revisione" || pathname.endsWith("/modifica") },
+          { href: "/archivio", label: "Archivio", active: pathname === "/archivio" },
+        ]
       : []),
   ];
   const quiet =

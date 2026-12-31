@@ -4,6 +4,7 @@ import Link from "next/link";
 import { cache } from "react";
 import Status from "@/components/Status";
 import VisibilityToggle from "@/components/VisibilityToggle";
+import ScoreBars from "@/components/ScoreBars";
 import { isAdmin } from "@/lib/auth";
 import { containerPath, fetchContainers, fetchProject, fetchProjectTimeline } from "@/lib/data";
 import {
@@ -13,7 +14,7 @@ import {
   formatItalianDate,
   formatMrrDelta,
   formatMrrValue,
-  type AiScores,
+  projectHref,
 } from "@/types/project";
 
 export const dynamic = "force-dynamic";
@@ -28,15 +29,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ? { title: `${project.name}, Marco Pontello`, description: project.tagline }
     : { title: "Progetto non trovato" };
 }
-
-const SCORE_LABELS: [keyof AiScores, string][] = [
-  ["domanda", "Domanda"],
-  ["vantaggio", "Vantaggio"],
-  ["test_rapido", "Test rapido"],
-  ["leggerezza", "Leggerezza"],
-  ["convinzione", "Convinzione"],
-  ["ricavo_ricorrente", "Ricavo ricorrente"],
-];
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -79,7 +71,6 @@ export default async function ProjectPage({ params }: Props) {
     fetchProjectTimeline(project.id),
   ]);
   const path = containerPath(project.container_code, containers);
-  const scores = project.ai_scores;
 
   const facts: [string, React.ReactNode][] = [];
   if (isUrl(project.url_site)) facts.push(["Sito", <External key="s" href={project.url_site} />]);
@@ -124,6 +115,14 @@ export default async function ProjectPage({ params }: Props) {
         {admin && (
           <VisibilityToggle projectId={project.id} projectName={project.name} isPublic={project.is_public} />
         )}
+        {admin && (
+          <Link
+            href={`${projectHref(project)}/modifica`}
+            className="flex min-h-[44px] items-center bg-[var(--accent)] px-4 font-bold text-[#0b0c17]"
+          >
+            Modifica
+          </Link>
+        )}
       </div>
 
       <div className="grid gap-x-10 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
@@ -167,31 +166,8 @@ export default async function ProjectPage({ params }: Props) {
         <div>
           <Block title="Scheda"><Facts rows={facts} /></Block>
           {infra.length > 0 && <Block title="Infrastruttura (solo tu)"><Facts rows={infra} /></Block>}
-          {scores && (
-            <details className="border border-[var(--border)]">
-              <summary className="cursor-pointer bg-[var(--card)] px-3.5 py-3 font-bold">
-                Stima AI{" "}
-                <span className="font-mono text-sm font-normal text-[var(--muted-foreground)]">
-                  {scores.totale.toLocaleString("it-IT", { minimumFractionDigits: 2 })} su 5
-                </span>
-              </summary>
-              <dl className="p-3.5 text-sm">
-                {SCORE_LABELS.map(([key, label]) => (
-                  <div key={key} className="my-2 grid grid-cols-[130px_minmax(0,1fr)_16px] items-center gap-2.5">
-                    <dt>{label}</dt>
-                    <dd className="col-span-2 grid grid-cols-[minmax(0,1fr)_16px] items-center gap-2.5">
-                      <span className="grid grid-cols-5 gap-1" aria-hidden>
-                        {[1, 2, 3, 4, 5].map((n) => (
-                          <span key={n} className={`h-2 ${n <= scores[key] ? "bg-[var(--accent)]" : "bg-[var(--border)]"}`} />
-                        ))}
-                      </span>
-                      <span className="font-mono text-[var(--muted-foreground)]">{scores[key]}</span>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </details>
-          )}
+          {project.my_scores && <ScoreBars title="Voti tuoi (solo tu)" scores={project.my_scores} open />}
+          {project.ai_scores && <ScoreBars title="Stima AI" scores={project.ai_scores} />}
         </div>
       </div>
     </>

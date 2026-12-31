@@ -39,6 +39,8 @@ export async function queryOne<T = Record<string, unknown>>(
 /**
  * Column list for projects with dates cast to text, so the app keeps
  * receiving "YYYY-MM-DD" / ISO strings exactly as it did with Supabase.
+ * my_scores and reviewed_at go through to_jsonb so that pages keep working
+ * if the review migration has not been run yet.
  */
 export const PROJECT_SELECT = `
   id::text, code, container_code, name, tagline, status, next_milestone,
@@ -49,5 +51,7 @@ export const PROJECT_SELECT = `
   is_top, is_public, how_it_works, aliases, public_notes, suggested_test, ai_scores, infra,
   to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"+00:00"') as created_at,
   to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"+00:00"') as updated_at,
-  private_notes
+  private_notes,
+  to_jsonb(projects)->'my_scores' as my_scores,
+  to_jsonb(projects)->>'reviewed_at' as reviewed_at
 `;

@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: dark;
   /* Fonts (self-hosted via @fontsource-variable) */
   --font-display: "Space Grotesk Variable";
   --font-mono: "JetBrains Mono Variable";
