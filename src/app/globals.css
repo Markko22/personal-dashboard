@@ -30,12 +30,9 @@ body {
   font-family: var(--font-display), system-ui, sans-serif;
 }
 
-/* Faint HUD grid behind the main column */
-.hud-grid {
-  background-image:
-    linear-gradient(rgba(139, 123, 255, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(139, 123, 255, 0.06) 1px, transparent 1px);
-  background-size: 40px 40px;
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 * {

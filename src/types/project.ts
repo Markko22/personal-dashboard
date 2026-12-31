@@ -3,10 +3,12 @@ export type ProjectCategory = (typeof PROJECT_CATEGORIES)[number];
 
 export const PROJECT_STATUSES = [
   "idea",
+  "prototype",
   "building",
   "beta",
   "live",
   "paused",
+  "unclear",
   "archived",
 ] as const;
 
@@ -46,9 +48,28 @@ export type RoadmapItem = {
   priority: RoadmapItemPriority;
 };
 
-/** Full row — server/admin only. */
+export type AiScores = {
+  domanda: number;
+  vantaggio: number;
+  test_rapido: number;
+  leggerezza: number;
+  convinzione: number;
+  ricavo_ricorrente: number;
+  totale: number;
+};
+
+export type ProjectInfra = {
+  repo?: string;
+  database?: string;
+  online?: string;
+  ultima_traccia?: string;
+  nota?: string;
+};
+
 export type Project = {
   id: string;
+  code: string | null;
+  container_code: string | null;
   name: string;
   tagline: string;
   status: ProjectStatus;
@@ -65,75 +86,98 @@ export type Project = {
   url_site: string | null;
   url_repo: string | null;
   url_substack: string | null;
-  private_notes: string | null;
   category: ProjectCategory;
   roadmap: RoadmapItem[];
   order_index: number;
+  is_top: boolean;
+  is_public: boolean;
+  how_it_works: string | null;
+  aliases: string | null;
+  public_notes: string | null;
+  suggested_test: string | null;
+  ai_scores: AiScores | null;
+  /** Admin only: always null for visitors. */
+  private_notes: string | null;
+  /** Admin only: always null for visitors. */
+  infra: ProjectInfra | null;
   created_at: string;
   updated_at: string;
 };
 
-/** Full project row for authenticated private view (service role). */
-export type PrivateProject = Project;
+/** What cards and lists need. Everything here may reach the browser. */
+export type ProjectSummary = Pick<
+  Project,
+  | "id"
+  | "code"
+  | "container_code"
+  | "name"
+  | "tagline"
+  | "status"
+  | "category"
+  | "users_count"
+  | "is_top"
+  | "is_public"
+> & { container_name: string | null };
 
-/** Safe subset from projects_aziendali_safe — no sensitive fields. */
-export type AziendaleProject = {
-  id: string;
+export type Container = {
+  code: string;
+  parent_code: string | null;
   name: string;
-  tagline: string;
-  status: ProjectStatus;
-  next_milestone: string | null;
-  stack: string[];
-  url_site: string | null;
-  order_index: number;
+  description: string | null;
 };
 
-export const AZIENDALE_PROJECT_COLUMNS =
-  "id, name, tagline, status, next_milestone, stack, url_site, order_index";
+export type ArchivedIdea = {
+  code: string;
+  name: string;
+  reason: string;
+  merged_into: string | null;
+  notes: string | null;
+};
 
-export const PRIVATE_PROJECT_COLUMNS =
-  "id, name, tagline, status, next_milestone, mrr, mrr_goal, mrr_prev, total_revenue, launch_date, idea_date, build_start_date, users_count, stack, url_site, url_repo, url_substack, category, roadmap, order_index, created_at, updated_at, private_notes";
+/** The main product: always first and highlighted. */
+export const MAIN_PROJECT_CODE = "P001";
 
-export function toAziendaleProject(
-  row: Record<string, unknown>
-): AziendaleProject {
-  return {
-    id: row.id as string,
-    name: row.name as string,
-    tagline: row.tagline as string,
-    status: row.status as ProjectStatus,
-    next_milestone: (row.next_milestone as string | null) ?? null,
-    stack: (row.stack as string[]) ?? [],
-    url_site: (row.url_site as string | null) ?? null,
-    order_index: (row.order_index as number) ?? 0,
-  };
+export function projectHref(project: Pick<Project, "id" | "code">): string {
+  return `/progetti/${(project.code ?? project.id).toLowerCase()}`;
 }
 
-export function toPrivateProject(row: Record<string, unknown>): PrivateProject {
+/** Maps a DB row, dropping admin-only fields for visitors. */
+export function toProject(row: Record<string, unknown>, isAdmin: boolean): Project {
+  const text = (key: string) => (row[key] as string | null) ?? null;
   return {
     id: row.id as string,
+    code: text("code"),
+    container_code: text("container_code"),
     name: row.name as string,
     tagline: row.tagline as string,
     status: row.status as ProjectStatus,
-    next_milestone: (row.next_milestone as string | null) ?? null,
+    next_milestone: text("next_milestone"),
     mrr: Number(row.mrr) || 0,
     mrr_goal: Number(row.mrr_goal) || 0,
     mrr_prev: Number(row.mrr_prev) || 0,
     total_revenue: Number(row.total_revenue) || 0,
-    launch_date: (row.launch_date as string | null) ?? null,
-    idea_date: (row.idea_date as string | null) ?? null,
-    build_start_date: (row.build_start_date as string | null) ?? null,
-    users_count: (row.users_count as number) ?? 0,
+    launch_date: text("launch_date"),
+    idea_date: text("idea_date"),
+    build_start_date: text("build_start_date"),
+    users_count: Number(row.users_count) || 0,
     stack: (row.stack as string[]) ?? [],
-    url_site: (row.url_site as string | null) ?? null,
-    url_repo: (row.url_repo as string | null) ?? null,
-    url_substack: (row.url_substack as string | null) ?? null,
+    url_site: text("url_site"),
+    url_repo: isAdmin ? text("url_repo") : null,
+    url_substack: text("url_substack"),
     category: normalizeCategory(row.category),
     roadmap: parseRoadmap(row.roadmap),
-    order_index: (row.order_index as number) ?? 0,
+    order_index: Number(row.order_index) || 0,
+    is_top: row.is_top === true,
+    is_public: row.is_public === true,
+    how_it_works: text("how_it_works"),
+    aliases: text("aliases"),
+    public_notes: text("public_notes"),
+    suggested_test: text("suggested_test"),
+    ai_scores: (row.ai_scores as AiScores | null) ?? null,
+    private_notes: isAdmin ? text("private_notes") : null,
+    infra: isAdmin ? ((row.infra as ProjectInfra | null) ?? null) : null,
     created_at: row.created_at as string,
     updated_at: row.updated_at as string,
-    private_notes: (row.private_notes as string | null) ?? null,
   };
 }
 
@@ -148,10 +192,12 @@ export const CATEGORY_LABELS: Record<ProjectCategory, string> = {
 
 export const STATUS_LABELS: Record<ProjectStatus, string> = {
   idea: "Idea",
+  prototype: "Prototipo",
   building: "In corso",
   beta: "Beta",
   live: "Live",
   paused: "In pausa",
+  unclear: "Da chiarire",
   archived: "Archiviato",
 };
 
@@ -160,34 +206,36 @@ export const STATUS_HEX: Record<ProjectStatus, string> = {
   live: "#c6ff3d",
   beta: "#c6ff3d",
   building: "#3ddcff",
+  prototype: "#a498ff",
   idea: "#ffb547",
   paused: "#9aa0c8",
-  archived: "#6b7194",
+  unclear: "#e6a6ff",
+  archived: "#8088ad",
 };
 
 /** XP level out of 5 shown on each card. */
 export const STATUS_XP: Record<ProjectStatus, number> = {
   idea: 1,
+  unclear: 1,
   paused: 2,
   archived: 2,
   building: 3,
+  prototype: 4,
   beta: 4,
   live: 5,
 };
 
-export type StatusGroup = {
-  id: "live" | "building" | "idea" | "paused";
-  title: string;
-  statuses: ProjectStatus[];
-  color: string;
-};
+export type StatusGroup = { title: string; statuses: ProjectStatus[]; color: string };
 
-/** Showcase sections, in display order. */
+/** Sections of the home page, in display order. */
 export const STATUS_GROUPS: StatusGroup[] = [
-  { id: "live", title: "Live", statuses: ["live", "beta"], color: "#c6ff3d" },
-  { id: "building", title: "In costruzione", statuses: ["building"], color: "#3ddcff" },
-  { id: "idea", title: "Idee", statuses: ["idea"], color: "#ffb547" },
-  { id: "paused", title: "In pausa", statuses: ["paused", "archived"], color: "#9aa0c8" },
+  { title: "Live", statuses: ["live", "beta"], color: STATUS_HEX.live },
+  { title: "In corso", statuses: ["building"], color: STATUS_HEX.building },
+  { title: "Prototipi", statuses: ["prototype"], color: STATUS_HEX.prototype },
+  { title: "Idee", statuses: ["idea"], color: STATUS_HEX.idea },
+  { title: "In pausa", statuses: ["paused"], color: STATUS_HEX.paused },
+  { title: "Da chiarire", statuses: ["unclear"], color: STATUS_HEX.unclear },
+  { title: "Archiviati", statuses: ["archived"], color: STATUS_HEX.archived },
 ];
 
 const eurFormatter = new Intl.NumberFormat("it-IT", {
@@ -196,11 +244,6 @@ const eurFormatter = new Intl.NumberFormat("it-IT", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-
-export function formatMrr(mrr: number): string {
-  if (mrr <= 0) return "—";
-  return eurFormatter.format(mrr);
-}
 
 export function formatMrrValue(mrr: number): string {
   return eurFormatter.format(mrr);
@@ -221,11 +264,6 @@ export function formatMrrDelta(mrr: number, mrrPrev: number): {
   };
 }
 
-export function mrrGoalProgress(mrr: number, mrrGoal: number): number {
-  if (mrrGoal <= 0) return 0;
-  return Math.min(100, Math.round((mrr / mrrGoal) * 100));
-}
-
 export function daysSinceLaunch(launchDate: string | null): number | null {
   if (!launchDate) return null;
   const launch = new Date(`${launchDate}T00:00:00`);
@@ -241,41 +279,15 @@ export function formatDaysLive(launchDate: string | null): string {
   return days === 1 ? "1 giorno" : `${days} giorni`;
 }
 
-export function projectSlug(name: string): string {
-  return name.toLowerCase().replace(/\s+/g, "-");
-}
-
 export function projectInitials(name: string): string {
-  const parts = name.split(/[\s-]+/).filter(Boolean);
+  const parts = name
+    .replace(/[()+.,/&]/g, "")
+    .split(/[\s-]+/)
+    .filter(Boolean);
   if (parts.length >= 2) {
     return (parts[0][0] + parts[1][0]).toUpperCase();
   }
   return name.slice(0, 2).toUpperCase();
-}
-
-const italianMonthFormatter = new Intl.DateTimeFormat("it-IT", {
-  month: "long",
-  year: "numeric",
-});
-
-export function formatItalianMonth(date: string | null): string {
-  if (!date) return "—";
-  const parsed = new Date(`${date}T00:00:00`);
-  return italianMonthFormatter.format(parsed);
-}
-
-export function daysBetweenDates(
-  startDate: string,
-  endDate: string
-): number {
-  const start = new Date(`${startDate}T00:00:00`);
-  const end = new Date(`${endDate}T00:00:00`);
-  const diffMs = end.getTime() - start.getTime();
-  return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
-}
-
-export function formatDaysSpan(days: number): string {
-  return days === 1 ? "1 giorno" : `${days} giorni`;
 }
 
 export function parseRoadmap(input: unknown): RoadmapItem[] {
@@ -330,99 +342,8 @@ export function formatItalianDate(date: string | null): string {
   return italianDateFormatter.format(new Date(`${date}T00:00:00`));
 }
 
-export const TIMELINE_DOT_COLORS: Record<TimelineEventType, string> = {
-  milestone: "bg-blue-400",
-  launch: "bg-emerald-400",
-  revenue: "bg-yellow-400",
-  users: "bg-purple-400",
-  pivot: "bg-orange-400",
-  other: "bg-zinc-400",
-};
-
-export const ROADMAP_PRIORITY_COLORS: Record<
-  RoadmapItemPriority,
-  { bg: string; text: string; border: string }
-> = {
-  high: {
-    bg: "bg-red-500/15",
-    text: "text-red-400",
-    border: "border-red-500/30",
-  },
-  medium: {
-    bg: "bg-yellow-500/15",
-    text: "text-yellow-400",
-    border: "border-yellow-500/30",
-  },
-  low: {
-    bg: "bg-zinc-500/15",
-    text: "text-zinc-400",
-    border: "border-zinc-500/30",
-  },
-};
-
 export const ROADMAP_STATUS_LABELS: Record<RoadmapItemStatus, string> = {
   in_progress: "In corso",
   todo: "Da fare",
   done: "Completati",
 };
-
-export const STATUS_COLORS: Record<
-  ProjectStatus,
-  { bg: string; text: string; border: string }
-> = {
-  idea: {
-    bg: "bg-zinc-500/15",
-    text: "text-zinc-400",
-    border: "border-zinc-500/30",
-  },
-  building: {
-    bg: "bg-amber-500/15",
-    text: "text-amber-400",
-    border: "border-amber-500/30",
-  },
-  beta: {
-    bg: "bg-yellow-500/15",
-    text: "text-yellow-400",
-    border: "border-yellow-500/30",
-  },
-  live: {
-    bg: "bg-emerald-500/15",
-    text: "text-emerald-400",
-    border: "border-emerald-500/30",
-  },
-  paused: {
-    bg: "bg-blue-500/15",
-    text: "text-blue-400",
-    border: "border-blue-500/30",
-  },
-  archived: {
-    bg: "bg-red-500/15",
-    text: "text-red-400",
-    border: "border-red-500/30",
-  },
-};
-
-/** Showcase order: shipped work first, then work in progress, then the rest. */
-export const STATUS_SORT_ORDER: Record<ProjectStatus, number> = {
-  live: 0,
-  beta: 1,
-  building: 2,
-  idea: 3,
-  paused: 4,
-  archived: 5,
-};
-
-/** "oggi", "ieri", "3 giorni fa", "2 mesi fa"... */
-export function formatRelativeItalian(isoDate: string | null | undefined): string | null {
-  if (!isoDate) return null;
-  const then = new Date(isoDate).getTime();
-  if (Number.isNaN(then)) return null;
-  const days = Math.floor((Date.now() - then) / (1000 * 60 * 60 * 24));
-  if (days <= 0) return "oggi";
-  if (days === 1) return "ieri";
-  if (days < 30) return `${days} giorni fa`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return months === 1 ? "1 mese fa" : `${months} mesi fa`;
-  const years = Math.floor(months / 12);
-  return years === 1 ? "1 anno fa" : `${years} anni fa`;
-}

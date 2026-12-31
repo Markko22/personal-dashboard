@@ -1,42 +1,50 @@
-import { PROJECT_SELECT, query } from "@/lib/db";
+import { PROJECT_SELECT, query, queryOne } from "@/lib/db";
 import {
-  toAziendaleProject,
-  toPrivateProject,
-  type AziendaleProject,
-  type PrivateProject,
-  type ProjectCategory,
+  toProject,
+  type ArchivedIdea,
+  type Container,
+  type Project,
+  type ProjectSummary,
   type TimelineEvent,
 } from "@/types/project";
 
-/** Public view: only safe columns, never mrr, users or private notes. */
-export async function fetchAziendaliProjects(): Promise<AziendaleProject[]> {
+/** Visitors only get public projects: the filter runs in the database. */
+export async function fetchProjects(isAdmin: boolean): Promise<Project[]> {
   const rows = await query(
-    `select id::text, name, tagline, status, next_milestone, stack, url_site, order_index
-       from projects_aziendali_safe
-      order by order_index asc`
+    `select ${PROJECT_SELECT} from projects
+      where ($1::boolean or is_public)
+      order by order_index asc, created_at asc`,
+    [isAdmin]
   );
-  return rows.map(toAziendaleProject);
+  return rows.map((row) => toProject(row, isAdmin));
 }
 
-export async function fetchAllProjects(): Promise<PrivateProject[]> {
-  const rows = await query(
-    `select ${PROJECT_SELECT} from projects order by order_index asc`
+/** Looks a project up by registry code (P001) or, for bot-created ones, by id. */
+export async function fetchProject(
+  key: string,
+  isAdmin: boolean
+): Promise<Project | null> {
+  const row = await queryOne(
+    `select ${PROJECT_SELECT} from projects
+      where (lower(code) = lower($1) or id::text = lower($1))
+        and ($2::boolean or is_public)
+      limit 1`,
+    [key, isAdmin]
   );
-  return rows.map(toPrivateProject);
+  return row ? toProject(row, isAdmin) : null;
 }
 
-export async function fetchProjectsByCategory(
-  category: ProjectCategory
-): Promise<PrivateProject[]> {
-  const rows = await query(
-    `select ${PROJECT_SELECT} from projects where category = $1 order by order_index asc`,
-    [category]
+export async function fetchContainers(): Promise<Container[]> {
+  return query<Container>(
+    `select code, parent_code, name, description from containers order by sort_index asc`
   );
-  return rows.map(toPrivateProject);
 }
 
-export async function fetchPersonaliProjects(): Promise<PrivateProject[]> {
-  return fetchProjectsByCategory("personale");
+/** Admin only: callers must check isAdmin() first. */
+export async function fetchArchivedIdeas(): Promise<ArchivedIdea[]> {
+  return query<ArchivedIdea>(
+    `select code, name, reason, merged_into, notes from archived_ideas order by sort_index asc`
+  );
 }
 
 export async function fetchProjectTimeline(
@@ -47,7 +55,28 @@ export async function fetchProjectTimeline(
             created_at::text
        from project_timeline
       where project_id = $1
-      order by event_date desc`,
+      order by event_date asc`,
     [projectId]
   );
+}
+
+/** Container names from the top level down, e.g. ["Bending Spoons…", "Gare e committenza"]. */
+export function containerPath(code: string | null, containers: Container[]): Container[] {
+  const path: Container[] = [];
+  let current = containers.find((c) => c.code === code);
+  while (current && !path.includes(current)) {
+    path.unshift(current);
+    const parent = current.parent_code;
+    current = containers.find((c) => c.code === parent);
+  }
+  return path;
+}
+
+export function toSummary(project: Project, containers: Container[]): ProjectSummary {
+  const { id, code, container_code, name, tagline, status, category, users_count, is_top, is_public } =
+    project;
+  return {
+    id, code, container_code, name, tagline, status, category, users_count, is_top, is_public,
+    container_name: containerPath(container_code, containers)[0]?.name ?? null,
+  };
 }

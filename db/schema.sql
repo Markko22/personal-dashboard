@@ -71,8 +71,4 @@ create table if not exists telegram_sessions (
   updated_at timestamptz not null default now()
 );
 
--- Public view: the only thing the public /aziendali page reads.
-create or replace view projects_aziendali_safe as
-select id, name, tagline, status, next_milestone, stack, url_site, order_index
-from projects
-where category = 'aziendale';
+-- Then run the files in db/migrations in date order.

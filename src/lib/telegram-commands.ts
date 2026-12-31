@@ -35,14 +35,20 @@ function pipeParts(text: string): string[] {
 export const HELP_TEXT = `<b>Comandi</b>
 
 <b>Progetti</b>
-/list - tutti i progetti con id
+/list - le priorità
+/list tutti - tutti i progetti
+/list privati - solo quelli privati
 /get ID - dettaglio progetto
 /add Nome | Tagline | status - nuovo progetto
 /update ID campo valore - aggiorna un campo
+/pubblico ID - rende il progetto visibile a tutti
+/privato ID - lo vedi solo tu
+/top ID - aggiunge alle priorità
+/notop ID - toglie dalle priorità
 /delete ID - elimina (chiede conferma)
 
-Campi: status, revenue, mrr, mrr_goal, mrr_prev, users, milestone, notes, category, launch_date, idea_date, build_start_date, url_site, url_repo, url_substack
-Status: idea, building, beta, live, paused, archived
+Campi: status, revenue, mrr, mrr_goal, mrr_prev, users, milestone, notes (private), public_notes, category, launch_date, idea_date, build_start_date, url_site, url_repo, url_substack
+Status: idea, prototype, building, beta, live, paused, unclear, archived
 Date: YYYY-MM-DD
 
 <b>Timeline</b>
@@ -60,29 +66,39 @@ Tipi: milestone, launch, revenue, users, pivot, other
 /idea Titolo | Dettaglio - salva un'idea
 /ideas - elenco idee
 
-Al posto di ID puoi usare le prime lettere dell'id oppure parte del nome.`;
+ID è il codice del progetto, per esempio P001. Puoi usare anche parte del nome.`;
 
 const STATUS_ICON: Record<string, string> = {
   live: "🟢",
   beta: "🟡",
   building: "🟠",
   idea: "⚪",
+  prototype: "🟣",
+  unclear: "❔",
   paused: "🔵",
   archived: "⚫",
 };
 
-async function cmdList(): Promise<string> {
+async function cmdList(args: string): Promise<string> {
+  const filter = args.toLowerCase();
+  if (!["", "tutti", "privati"].includes(filter)) {
+    return "Uso: /list, /list tutti oppure /list privati";
+  }
   const result = await run("list_projects");
   const err = errorOf(result);
   if (err) return `Errore: ${esc(err)}`;
-  const rows = (result as Array<Record<string, unknown>>) ?? [];
+  const all = (result as Array<Record<string, unknown>>) ?? [];
+  const rows = all.filter((p) =>
+    filter === "tutti" ? true : filter === "privati" ? !p.is_public : p.is_top
+  );
   if (rows.length === 0) return "Nessun progetto.";
   const lines = rows.map(
     (p) =>
-      `${STATUS_ICON[String(p.status)] ?? "•"} <b>${esc(p.name)}</b> <code>${esc(p.id)}</code> ${esc(p.status)}` +
+      `${STATUS_ICON[String(p.status)] ?? "•"} <b>${esc(p.name)}</b> <code>${esc(p.id)}</code> ${esc(STATUS_LABELS[p.status as ProjectStatus] ?? p.status)}` +
+      (p.is_public ? "" : " · 🔒") +
       (Number(p.mrr) > 0 ? ` · MRR ${esc(formatMrrValue(Number(p.mrr)))}` : "")
   );
-  return `<b>${rows.length} progetti</b>\n\n${lines.join("\n")}`;
+  return `<b>${rows.length} ${filter === "tutti" ? "progetti" : filter === "privati" ? "progetti privati" : "priorità"}</b>\n\n${lines.join("\n")}`;
 }
 
 async function cmdGet(id: string): Promise<string> {
@@ -93,10 +109,10 @@ async function cmdGet(id: string): Promise<string> {
   const p = result as Record<string, unknown>;
   const status = STATUS_LABELS[p.status as ProjectStatus] ?? p.status;
   const lines = [
-    `<b>${esc(p.name)}</b> <code>${esc(String(p.id).slice(0, 8))}</code>`,
+    `<b>${esc(p.name)}</b> <code>${esc(p.code ?? String(p.id).slice(0, 8))}</code>`,
     esc(p.tagline),
     "",
-    `Status: ${esc(status)} · Categoria: ${esc(p.category)}`,
+    `Status: ${esc(status)} · Categoria: ${esc(p.category)} · ${p.is_public ? "Pubblico" : "Privato"}`,
     `MRR: ${esc(formatMrrValue(Number(p.mrr) || 0))} · Revenue: ${esc(formatMrrValue(Number(p.total_revenue) || 0))} · Utenti: ${esc(p.users_count)}`,
   ];
   if (p.next_milestone) lines.push(`Milestone: ${esc(p.next_milestone)}`);
@@ -125,6 +141,16 @@ async function cmdUpdate(args: string): Promise<string> {
   if (err) return esc(err);
   const r = result as Record<string, unknown>;
   return `✓ ${esc(r.project)}: ${esc(r.field)} aggiornato`;
+}
+
+async function cmdFlag(id: string, field: "is_public" | "is_top", on: boolean): Promise<string> {
+  if (!id) return "Scrivi anche il codice o il nome del progetto, per esempio /privato P001";
+  const result = await run("update_project", { id_prefix: id, field, value: on ? "si" : "no" });
+  const err = errorOf(result);
+  if (err) return esc(err);
+  const name = esc((result as Record<string, unknown>).project);
+  if (field === "is_public") return `✓ ${name}: ora è ${on ? "pubblico" : "privato"}`;
+  return `✓ ${name}: ${on ? "aggiunto alle" : "tolto dalle"} priorità`;
 }
 
 async function cmdDelete(args: string): Promise<string> {
@@ -232,13 +258,21 @@ export async function handleCommand(text: string): Promise<string> {
     case "help":
       return HELP_TEXT;
     case "list":
-      return cmdList();
+      return cmdList(args);
     case "get":
       return cmdGet(args);
     case "add":
       return cmdAdd(args);
     case "update":
       return cmdUpdate(args);
+    case "pubblico":
+      return cmdFlag(args, "is_public", true);
+    case "privato":
+      return cmdFlag(args, "is_public", false);
+    case "top":
+      return cmdFlag(args, "is_top", true);
+    case "notop":
+      return cmdFlag(args, "is_top", false);
     case "delete":
       return cmdDelete(args);
     case "timeline":
