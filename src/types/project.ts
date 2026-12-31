@@ -1,3 +1,5 @@
+import { parseScores, type Scores } from "@/lib/scores";
+
 export const PROJECT_CATEGORIES = ["aziendale", "personale"] as const;
 export type ProjectCategory = (typeof PROJECT_CATEGORIES)[number];
 
@@ -95,7 +97,12 @@ export type Project = {
   aliases: string | null;
   public_notes: string | null;
   suggested_test: string | null;
+  /** Hidden from visitors once the owner has voted. */
   ai_scores: AiScores | null;
+  /** Admin only: always null for visitors. */
+  my_scores: Scores | null;
+  /** Admin only: always null for visitors. */
+  reviewed_at: string | null;
   /** Admin only: always null for visitors. */
   private_notes: string | null;
   /** Admin only: always null for visitors. */
@@ -144,6 +151,7 @@ export function projectHref(project: Pick<Project, "id" | "code">): string {
 /** Maps a DB row, dropping admin-only fields for visitors. */
 export function toProject(row: Record<string, unknown>, isAdmin: boolean): Project {
   const text = (key: string) => (row[key] as string | null) ?? null;
+  const myScores = parseScores(row.my_scores);
   return {
     id: row.id as string,
     code: text("code"),
@@ -173,7 +181,9 @@ export function toProject(row: Record<string, unknown>, isAdmin: boolean): Proje
     aliases: text("aliases"),
     public_notes: text("public_notes"),
     suggested_test: text("suggested_test"),
-    ai_scores: (row.ai_scores as AiScores | null) ?? null,
+    ai_scores: isAdmin || !myScores ? ((row.ai_scores as AiScores | null) ?? null) : null,
+    my_scores: isAdmin ? myScores : null,
+    reviewed_at: isAdmin ? text("reviewed_at") : null,
     private_notes: isAdmin ? text("private_notes") : null,
     infra: isAdmin ? ((row.infra as ProjectInfra | null) ?? null) : null,
     created_at: row.created_at as string,
