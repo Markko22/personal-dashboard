@@ -109,6 +109,7 @@ export default async function ProjectPage({ params }: Props) {
   if (project.infra?.database) infra.push(["Database", project.infra.database]);
   if (project.infra?.online) infra.push(["Online", project.infra.online]);
   if (project.infra?.ultima_traccia) infra.push(["Ultima traccia", project.infra.ultima_traccia]);
+  if (project.infra?.nota) infra.push(["Nota", project.infra.nota]);
 
   return (
     <>

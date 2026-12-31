@@ -63,6 +63,7 @@ export type ProjectInfra = {
   database?: string;
   online?: string;
   ultima_traccia?: string;
+  nota?: string;
 };
 
 export type Project = {
